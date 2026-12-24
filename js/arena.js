@@ -53,19 +53,38 @@ function createRubberFaceGeometry() {
 }
 
 function createFlaredHandleGeometry() {
-  // Authentic sculpted championship flared (FL) ergonomic ping-pong handle!
   const pts = [
     new THREE.Vector2(0.001, -0.38),
-    new THREE.Vector2(0.078, -0.38),
-    new THREE.Vector2(0.082, -0.35),
+    new THREE.Vector2(0.080, -0.38),
+    new THREE.Vector2(0.084, -0.35),
     new THREE.Vector2(0.068, -0.26),
     new THREE.Vector2(0.052, -0.14),
     new THREE.Vector2(0.048, -0.04),
-    new THREE.Vector2(0.064, 0.03),
+    new THREE.Vector2(0.066, 0.03),
     new THREE.Vector2(0.001, 0.04),
   ];
   const geo = new THREE.LatheGeometry(pts, 20);
-  geo.scale(1.0, 1.0, 0.68); // Slight oval cross-section like a real handle!
+  geo.scale(1.0, 1.0, 0.68);
+  return geo;
+}
+
+function createAviatorLensGeometry(side = 1) {
+  // Authentic sculpted 1978 teardrop aviator sunglass lens!
+  const s = new THREE.Shape();
+  s.moveTo(-0.075 * side, 0.046);
+  s.quadraticCurveTo(0.0, 0.058, 0.082 * side, 0.042);
+  s.quadraticCurveTo(0.095 * side, -0.028, 0.032 * side, -0.060);
+  s.quadraticCurveTo(-0.042 * side, -0.062, -0.072 * side, -0.018);
+  s.quadraticCurveTo(-0.085 * side, 0.018, -0.075 * side, 0.046);
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.018,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  geo.translate(0, 0, -0.009);
   return geo;
 }
 
@@ -76,13 +95,13 @@ function createHeroTrophyCupGeometry() {
     new THREE.Vector2(0.23, 0.05),
     new THREE.Vector2(0.16, 0.09),
     new THREE.Vector2(0.075, 0.14),
-    new THREE.Vector2(0.095, 0.21), // fluted knop ring
+    new THREE.Vector2(0.095, 0.21),
     new THREE.Vector2(0.065, 0.28),
     new THREE.Vector2(0.085, 0.36),
     new THREE.Vector2(0.23, 0.48),
     new THREE.Vector2(0.31, 0.68),
     new THREE.Vector2(0.35, 0.90),
-    new THREE.Vector2(0.37, 0.94), // rolled lip
+    new THREE.Vector2(0.37, 0.94),
     new THREE.Vector2(0.33, 0.96),
     new THREE.Vector2(0.29, 0.90),
     new THREE.Vector2(0.25, 0.66),
@@ -111,12 +130,11 @@ export class RallyArenaScene {
     this.renderer = renderer;
     this.textures = textures;
     this.scene = new THREE.Scene();
-    // Sunlit Golden-Hour Tokyo 1978 Pavilion — bright, crisp, warm, NEVER muddy dark brown!
     this.scene.background = new THREE.Color('#eedec6');
     this.scene.fog = new THREE.FogExp2('#ebd8bd', 0.017);
     this.scene.environment = textures.envMap;
 
-    // 9:16 Vertical Down-the-Line Championship Camera!
+    // 9:16 Vertical Down-the-Line Championship Camera
     this.baseFov = 41;
     this.camera = new THREE.PerspectiveCamera(this.baseFov, 390 / 844, 0.1, 55);
     this.baseCamPos = new THREE.Vector3(0, 2.58, 5.28);
@@ -133,18 +151,20 @@ export class RallyArenaScene {
     this.shakeTime = 0;
     this.shakeAmp = 0;
     this.camKick = new THREE.Vector3();
-    this.endingMode = null; // null | 'victory' | 'defeat'
+    this.endingMode = null;
     this.endingTime = 0;
 
     // Paddle & Ball Animation State
     this.playerSwing = 0;
     this.playerSwingType = 'normal';
+    this.playerSwingDir = 1;
+    this.playerHitFlash = 0;
     this.playerTargetX = 0;
     this.rivalSwing = 0;
+    this.rivalWindup = 0;
     this.rivalKnockback = 0;
     this.rivalTargetX = 0;
     this.rivalChargeGlow = 0;
-    this.rivalChargeType = 'normal';
     this.netRipple = 0;
     this.ballSquash = 0;
 
@@ -155,17 +175,20 @@ export class RallyArenaScene {
 
     // Pools
     this.tableRipples = [];
+    this.impactHalos = [];
     this.particles = [];
     this.confetti = [];
     this.spectators = [];
     this.dustMotes = [];
     this.arcBeads = [];
+    this.lampGlows = [];
 
     this._initMaterials();
     this._initLighting();
     this._buildSunlitGymHall();
     this._buildSpectatorCrowd();
     this._buildPingPongTable();
+    this._buildCourtsideProps();
     this._buildPaddles();
     this._buildBallAndRhythmGuides();
     this._buildScoreboardAndTrophy();
@@ -178,26 +201,14 @@ export class RallyArenaScene {
       tableTop: new THREE.MeshPhysicalMaterial({
         map: t.tableTop,
         roughnessMap: t.tableRough,
-        roughness: 0.36,
+        roughness: 0.35,
         metalness: 0.04,
-        clearcoat: 0.42,
-        clearcoatRoughness: 0.26,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.24,
       }),
-      tableTrim: new THREE.MeshStandardMaterial({
-        color: '#faf5e6',
-        roughness: 0.34,
-        metalness: 0.08,
-      }),
-      tableApron: new THREE.MeshStandardMaterial({
-        color: '#182b38',
-        roughness: 0.42,
-        metalness: 0.24,
-      }),
-      steelLeg: new THREE.MeshStandardMaterial({
-        color: '#2a3844',
-        roughness: 0.28,
-        metalness: 0.82,
-      }),
+      tableTrim: new THREE.MeshStandardMaterial({ color: '#faf5e6', roughness: 0.34, metalness: 0.08 }),
+      tableApron: new THREE.MeshStandardMaterial({ color: '#182b38', roughness: 0.42, metalness: 0.24 }),
+      steelLeg: new THREE.MeshStandardMaterial({ color: '#2a3844', roughness: 0.28, metalness: 0.82 }),
       parquet: new THREE.MeshPhysicalMaterial({
         map: t.parquet,
         roughness: 0.34,
@@ -205,38 +216,13 @@ export class RallyArenaScene {
         clearcoat: 0.32,
         clearcoatRoughness: 0.30,
       }),
-      woodSlats: new THREE.MeshStandardMaterial({
-        map: t.woodSlats,
-        roughness: 0.52,
-        metalness: 0.04,
-      }),
-      walnut: new THREE.MeshStandardMaterial({
-        color: '#5a321a',
-        roughness: 0.44,
-        metalness: 0.06,
-      }),
-      plywoodEdge: new THREE.MeshStandardMaterial({
-        color: '#e5be86',
-        roughness: 0.42,
-        metalness: 0.04,
-      }),
-      plasterWall: new THREE.MeshStandardMaterial({
-        color: '#f5ead6',
-        roughness: 0.86,
-      }),
-      stripeCoral: new THREE.MeshStandardMaterial({
-        color: '#d9483b',
-        roughness: 0.62,
-      }),
-      stripeNavy: new THREE.MeshStandardMaterial({
-        color: '#1b4776',
-        roughness: 0.62,
-      }),
-      brass: new THREE.MeshStandardMaterial({
-        color: '#f2c75e',
-        roughness: 0.20,
-        metalness: 0.94,
-      }),
+      woodSlats: new THREE.MeshStandardMaterial({ map: t.woodSlats, roughness: 0.52, metalness: 0.04 }),
+      walnut: new THREE.MeshStandardMaterial({ color: '#5a321a', roughness: 0.44, metalness: 0.06 }),
+      plywoodEdge: new THREE.MeshStandardMaterial({ map: t.plywoodEdge, roughness: 0.40, metalness: 0.04 }),
+      plasterWall: new THREE.MeshStandardMaterial({ color: '#f5ead6', roughness: 0.86 }),
+      stripeCoral: new THREE.MeshStandardMaterial({ color: '#d9483b', roughness: 0.62 }),
+      stripeNavy: new THREE.MeshStandardMaterial({ color: '#1b4776', roughness: 0.62 }),
+      brass: new THREE.MeshStandardMaterial({ color: '#f2c75e', roughness: 0.20, metalness: 0.94 }),
       goldTrophy: new THREE.MeshPhysicalMaterial({
         color: '#ffe57a',
         emissive: '#b5720a',
@@ -245,19 +231,17 @@ export class RallyArenaScene {
         metalness: 0.98,
         clearcoat: 0.85,
       }),
-      chrome: new THREE.MeshStandardMaterial({
-        color: '#eef4fa',
-        roughness: 0.14,
-        metalness: 0.96,
-      }),
+      chrome: new THREE.MeshStandardMaterial({ color: '#eef4fa', roughness: 0.14, metalness: 0.96 }),
       rubberRed: new THREE.MeshPhysicalMaterial({
         map: t.rubberRed,
         bumpMap: t.rubberBump,
         bumpScale: 0.012,
-        roughness: 0.48,
+        roughness: 0.46,
         metalness: 0.03,
-        clearcoat: 0.22,
-        clearcoatRoughness: 0.42,
+        clearcoat: 0.26,
+        clearcoatRoughness: 0.38,
+        emissive: '#ff9648',
+        emissiveIntensity: 0.0,
       }),
       rubberBlack: new THREE.MeshPhysicalMaterial({
         color: '#20242c',
@@ -270,32 +254,30 @@ export class RallyArenaScene {
         map: t.rubberBlue,
         bumpMap: t.rubberBump,
         bumpScale: 0.012,
-        roughness: 0.48,
+        roughness: 0.46,
         metalness: 0.03,
-        clearcoat: 0.24,
+        clearcoat: 0.26,
         emissive: '#102e62',
         emissiveIntensity: 0.06,
       }),
       visorGlass: new THREE.MeshPhysicalMaterial({
-        color: '#162436',
+        color: '#142032',
         emissive: '#ffa62e',
         emissiveIntensity: 0.12,
-        roughness: 0.08,
-        metalness: 0.65,
+        roughness: 0.06,
+        metalness: 0.72,
         clearcoat: 1.0,
       }),
-      sweatbandCream: new THREE.MeshStandardMaterial({
-        color: '#fff8ea',
-        roughness: 0.85,
+      sweatbandTerry: new THREE.MeshStandardMaterial({ map: t.sweatbandTex, roughness: 0.86 }),
+      sweatbandRed: new THREE.MeshStandardMaterial({ color: '#dc2632', roughness: 0.76 }),
+      sweatDrop: new THREE.MeshPhysicalMaterial({
+        color: '#88ecff',
+        emissive: '#38c8ff',
+        emissiveIntensity: 0.45,
+        roughness: 0.12,
+        clearcoat: 1.0,
       }),
-      sweatbandRed: new THREE.MeshStandardMaterial({
-        color: '#dc2632',
-        roughness: 0.78,
-      }),
-      handleWood: new THREE.MeshStandardMaterial({
-        map: t.handleWood,
-        roughness: 0.36,
-      }),
+      handleWood: new THREE.MeshStandardMaterial({ map: t.handleWood, roughness: 0.36 }),
       net: new THREE.MeshStandardMaterial({
         map: t.net,
         transparent: true,
@@ -311,6 +293,8 @@ export class RallyArenaScene {
         clearcoat: 0.95,
       }),
       ballBand: new THREE.MeshBasicMaterial({ color: '#e65a28' }),
+      spareBall: new THREE.MeshPhysicalMaterial({ color: '#fffbf0', roughness: 0.22, clearcoat: 0.8 }),
+      towelCream: new THREE.MeshStandardMaterial({ color: '#fdf5e2', roughness: 0.88 }),
       scoreboard: new THREE.MeshStandardMaterial({
         map: t.scoreboard.tex,
         emissiveMap: t.scoreboard.tex,
@@ -334,16 +318,16 @@ export class RallyArenaScene {
       sunWindow: new THREE.MeshBasicMaterial({ map: t.sunWindow }),
       posterLeft: new THREE.MeshStandardMaterial({ map: t.posterLeft, roughness: 0.52 }),
       posterRight: new THREE.MeshStandardMaterial({ map: t.posterRight, roughness: 0.52 }),
+      signGo: new THREE.MeshStandardMaterial({ map: t.signGo, roughness: 0.55, side: THREE.DoubleSide }),
+      signAce: new THREE.MeshStandardMaterial({ map: t.signAce, roughness: 0.55, side: THREE.DoubleSide }),
       beachBall: new THREE.MeshPhysicalMaterial({ color: '#ff4e6a', roughness: 0.24, clearcoat: 0.7 }),
     };
   }
 
   _initLighting() {
-    // Bright sunlit indoor gymnasium ambient sky/wood bounce!
     const hemi = new THREE.HemisphereLight('#fff8ea', '#b88552', 1.28);
     this.scene.add(hemi);
 
-    // Warm Golden-Hour Sun + Championship Overhead Key Light (crisp shadows on emerald court & hardwood!)
     this.keyLight = new THREE.DirectionalLight('#fff0d2', 1.95);
     this.keyLight.position.set(2.2, 7.6, 3.6);
     this.keyLight.castShadow = true;
@@ -358,31 +342,26 @@ export class RallyArenaScene {
     this.keyLight.shadow.normalBias = 0.022;
     this.scene.add(this.keyLight);
 
-    // Warm Coastal Golden Sunset Back-Left Fill
     const sunFill = new THREE.DirectionalLight('#ffbe74', 1.05);
     sunFill.position.set(-5.2, 4.4, -3.5);
     this.scene.add(sunFill);
 
-    // Crisp Cool Sky Rim on Right for Sculpted Paddle & Trophy Silhouettes
     const rim = new THREE.DirectionalLight('#b4dcff', 0.85);
     rim.position.set(4.6, 3.8, -2.0);
     this.scene.add(rim);
 
-    // Dynamic Ball Glow Point Light
     this.ballLight = new THREE.PointLight('#ffe688', 1.15, 4.2, 1.5);
     this.ballLight.position.set(0, 0.8, 0);
     this.scene.add(this.ballLight);
   }
 
   _buildSunlitGymHall() {
-    // 1. Polished Honey-Maple Gymnasium Hardwood Floor (y = -1.15)
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 22), this.mats.parquet);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, -1.15, -1.0);
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    // Crisp Painted Vintage Athletic Court Floor Boundary Lines around the Ping-Pong Arena!
     const lineMat = new THREE.MeshBasicMaterial({ color: '#fff8ea', transparent: true, opacity: 0.72 });
     const courtRingW = 4.4;
     const courtRingL = 7.4;
@@ -399,7 +378,6 @@ export class RallyArenaScene {
       this.scene.add(strip);
     });
 
-    // 2. Warm Cream-Plaster Architectural Gym Walls (Back + Left + Right!)
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(18, 11), this.mats.plasterWall);
     backWall.position.set(0, 3.6, -6.2);
     backWall.receiveShadow = true;
@@ -412,7 +390,6 @@ export class RallyArenaScene {
       this.scene.add(sideWall);
     });
 
-    // 3. Warm Honey-Cedar Vertical Acoustic Wall Paneling Wainscoting + Racing Stripe!
     const wainscot = new THREE.Mesh(new THREE.BoxGeometry(16, 2.35, 0.14), this.mats.woodSlats);
     wainscot.position.set(0, 0.02, -6.12);
     this.scene.add(wainscot);
@@ -421,7 +398,6 @@ export class RallyArenaScene {
     dadoRail.position.set(0, 1.22, -6.08);
     this.scene.add(dadoRail);
 
-    // Vintage 1978 Athletic Club Dual Racing Stripes along the cream upper wall!
     const stripe1 = new THREE.Mesh(new THREE.BoxGeometry(16, 0.14, 0.04), this.mats.stripeNavy);
     stripe1.position.set(0, 1.48, -6.16);
     this.scene.add(stripe1);
@@ -429,7 +405,6 @@ export class RallyArenaScene {
     stripe2.position.set(0, 1.66, -6.16);
     this.scene.add(stripe2);
 
-    // 4. 3 Tall Glowing Golden-Hour Clerestory Windows + Volumetric Diagonal Sunbeams!
     const beamMat = new THREE.MeshBasicMaterial({
       color: '#ffe5a0',
       transparent: true,
@@ -451,14 +426,12 @@ export class RallyArenaScene {
       pane.position.set(wx, 3.15, -5.99);
       this.scene.add(pane);
 
-      // Soft warm diagonal sunbeam shaft streaming down toward the emerald court!
       const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 5.4), beamMat);
       beam.position.set(wx * 0.72 + 0.35, 1.6, -3.6);
       beam.rotation.set(-0.55, 0, -0.18);
       this.scene.add(beam);
     });
 
-    // 5. Two Framed Vintage 1978 Tokyo Club Posters flanking the scoreboard!
     [
       { x: -2.42, mat: this.mats.posterLeft },
       { x: 2.42, mat: this.mats.posterRight },
@@ -471,7 +444,6 @@ export class RallyArenaScene {
       this.scene.add(art);
     });
 
-    // 6. Sculpted Timber Ceiling Beam + Colorful Championship Pennant Bunting!
     const roofBeam = new THREE.Mesh(new THREE.BoxGeometry(14, 0.28, 0.34), this.mats.walnut);
     roofBeam.position.set(0, 4.35, -3.6);
     this.scene.add(roofBeam);
@@ -487,7 +459,7 @@ export class RallyArenaScene {
       this.scene.add(flag);
     }
 
-    // 7. Twin Mid-Century Emerald-Enamel & Brass Overhead Sports Lamps!
+    // Twin Vintage Emerald-Enamel & Brass Sports Lamps with Beat-Reactive Fever Halos!
     [-1.15, 1.15].forEach((lx) => {
       const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.6, 8), this.mats.walnut);
       cord.position.set(lx, 4.35, -0.35);
@@ -501,9 +473,21 @@ export class RallyArenaScene {
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.10, 12, 12), this.mats.lampBulb);
       bulb.position.set(lx, 3.35, -0.35);
       this.scene.add(bulb);
+
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: '#ffe688',
+        transparent: true,
+        opacity: 0.06,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const halo = new THREE.Mesh(new THREE.ConeGeometry(0.92, 2.8, 18, 1, true), haloMat);
+      halo.position.set(lx, 2.0, -0.35);
+      this.scene.add(halo);
+      this.lampGlows.push(haloMat);
     });
 
-    // 8. Lush Potted Monstera / Ficus Club Plants in Terracotta Planters!
     [-3.15, 3.15].forEach((px, idx) => {
       const pGrp = new THREE.Group();
       pGrp.position.set(px, -1.15, -4.65);
@@ -526,10 +510,9 @@ export class RallyArenaScene {
       this.scene.add(pGrp);
     });
 
-    // 9. Floating Shimmering Golden Dust Motes drifting through the Sunbeams!
     const dustGeo = new THREE.SphereGeometry(0.022, 6, 6);
     const dustMat = new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.65 });
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 20; i++) {
       const m = new THREE.Mesh(dustGeo, dustMat);
       const d = {
         mesh: m,
@@ -546,7 +529,6 @@ export class RallyArenaScene {
   }
 
   _buildSpectatorCrowd() {
-    // Stepped Wooden Club Bleacher Benches on Far-Left & Far-Right with Stylized Bouncing Toy Spectators!
     const jerseyColors = ['#e84a4a', '#f2be42', '#268a74', '#3876c4', '#f28b52', '#fff4dc'];
     const headMat = new THREE.MeshStandardMaterial({ color: '#fce3c8', roughness: 0.6 });
 
@@ -563,19 +545,21 @@ export class RallyArenaScene {
       benchTop.rotation.y = -side * 0.24;
       this.scene.add(benchTop);
 
-      // 4 Minimalist Toy-Craft Club Spectators per side (clean geometric Wii-Sports / Rhythm-Heaven charm!)
       for (let i = 0; i < 4; i++) {
         const backRow = i >= 2;
         const colIdx = (i + (side > 0 ? 3 : 0)) % jerseyColors.length;
         const jMat = new THREE.MeshStandardMaterial({ color: jerseyColors[colIdx], roughness: 0.58 });
         const spec = new THREE.Group();
 
-        // Rounded Athletic Jersey Torso
         const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.22, 6, 12), jMat);
         torso.position.y = 0.22;
         spec.add(torso);
 
-        // Clean Stylized Toy Head + Retro Club Cap/Headband (zero uncanny face!)
+        // Varsity athletic chest stripe
+        const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.055, 14), this.mats.tableTrim);
+        sash.position.y = 0.24;
+        spec.add(sash);
+
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12), headMat);
         head.position.y = 0.52;
         spec.add(head);
@@ -584,16 +568,29 @@ export class RallyArenaScene {
         cap.position.y = 0.58;
         spec.add(cap);
 
-        // Cute Cheering Mini-Paddle held aloft!
+        // Cheering Arm: Front-inner spectator waves a retro "GO!" / "★78" Cheer Sign; others wave mini paddles!
         const arm = new THREE.Group();
         arm.position.set(-side * 0.18, 0.34, 0.06);
-        const miniStick = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.16, 6), this.mats.handleWood);
-        miniStick.position.y = 0.08;
+        const miniStick = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.18, 6), this.mats.handleWood);
+        miniStick.position.y = 0.09;
         arm.add(miniStick);
-        const miniDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.025, 12), colIdx % 2 === 0 ? this.mats.pennantRed : this.mats.pennantGold);
-        miniDisc.rotation.x = Math.PI / 2;
-        miniDisc.position.y = 0.20;
-        arm.add(miniDisc);
+
+        if (i === 0) {
+          const sign = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.30, 0.20),
+            side < 0 ? this.mats.signGo : this.mats.signAce
+          );
+          sign.position.y = 0.25;
+          arm.add(sign);
+        } else {
+          const miniDisc = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.085, 0.085, 0.025, 12),
+            colIdx % 2 === 0 ? this.mats.pennantRed : this.mats.pennantGold
+          );
+          miniDisc.rotation.x = Math.PI / 2;
+          miniDisc.position.y = 0.21;
+          arm.add(miniDisc);
+        }
         spec.add(arm);
 
         const baseX = side * (1.88 + (i % 2) * 0.62 + (backRow ? 0.18 : 0));
@@ -615,14 +612,12 @@ export class RallyArenaScene {
   }
 
   _buildPingPongTable() {
-    // 1. Official Championship Satin Emerald-Teal Tabletop (2.56 wide x 4.64 long, y = 0!)
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.11, 4.64), this.mats.tableTop);
     top.position.set(0, -0.055, 0);
     top.receiveShadow = true;
     top.castShadow = true;
     this.scene.add(top);
 
-    // 2. Crisp Rounded Ivory Perimeter Trim Molding & Brass Corner Guards
     const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.125, 4.70), this.mats.tableTrim);
     trimL.position.set(-1.295, -0.06, 0);
     const trimR = trimL.clone();
@@ -639,18 +634,15 @@ export class RallyArenaScene {
       this.scene.add(cap);
     });
 
-    // 3. Recessed Deep-Navy Championship Apron Frame + Sturdy Tubular Steel Undercarriage!
     const apron = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.18, 4.46), this.mats.tableApron);
     apron.position.set(0, -0.20, 0);
     apron.castShadow = true;
     this.scene.add(apron);
 
-    // Subtle Brass Side Trim Accent Strip
     const brassStrip = new THREE.Mesh(new THREE.BoxGeometry(2.41, 0.032, 4.49), this.mats.brass);
     brassStrip.position.set(0, -0.22, 0);
     this.scene.add(brassStrip);
 
-    // Angled Championship Steel Legs + Horizontal Cross-Braces + Caster Wheels!
     [[-1.04, -1.86], [1.04, -1.86], [-1.04, 1.86], [1.04, 1.86]].forEach(([lx, lz]) => {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.96, 12), this.mats.steelLeg);
       leg.position.set(lx, -0.68, lz);
@@ -660,7 +652,6 @@ export class RallyArenaScene {
       foot.position.set(lx, -1.12, lz);
       this.scene.add(foot);
     });
-    // Cross-bars
     [-1.86, 1.86].forEach((lz) => {
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 2.08, 10), this.mats.steelLeg);
       bar.rotation.z = Math.PI / 2;
@@ -668,7 +659,6 @@ export class RallyArenaScene {
       this.scene.add(bar);
     });
 
-    // 4. High-Subdivision Braided Cotton Center Net + Sculpted Chrome Clamp Posts (z = 0!)
     this.netGeo = new THREE.PlaneGeometry(2.74, 0.34, 24, 3);
     this.netBasePos = Float32Array.from(this.netGeo.attributes.position.array);
     this.netMesh = new THREE.Mesh(this.netGeo, this.mats.net);
@@ -689,10 +679,65 @@ export class RallyArenaScene {
     });
   }
 
+  _buildCourtsideProps() {
+    // Authentic 1978 Courtside Wooden Stool with Brass Ball Bucket + Spare Ping-Pong Balls & Folded Towel!
+    const stool = new THREE.Group();
+    stool.position.set(-1.72, -1.15, -1.92);
+
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.26, 0.07, 16), this.mats.walnut);
+    seat.position.y = 0.72;
+    seat.castShadow = true;
+    stool.add(seat);
+
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.4;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.74, 8), this.mats.walnut);
+      leg.position.set(Math.cos(a) * 0.18, 0.36, Math.sin(a) * 0.18);
+      leg.rotation.set(Math.sin(a) * 0.14, 0, -Math.cos(a) * 0.14);
+      stool.add(leg);
+    }
+
+    // Small Retro Club Bucket filled with spare white celluloid ping-pong balls!
+    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.14, 0.28, 16), this.mats.tableApron);
+    bucket.position.y = 0.89;
+    bucket.castShadow = true;
+    stool.add(bucket);
+    const bucketRim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.015, 8, 18), this.mats.brass);
+    bucketRim.rotation.x = Math.PI / 2;
+    bucketRim.position.y = 1.03;
+    stool.add(bucketRim);
+
+    const spGeo = new THREE.SphereGeometry(0.056, 12, 10);
+    [
+      [0, 1.03, 0],
+      [-0.08, 1.01, 0.05],
+      [0.08, 1.01, 0.04],
+      [-0.04, 1.01, -0.08],
+      [0.07, 1.01, -0.06],
+      [0.02, 1.09, 0.01],
+    ].forEach(([bx, by, bz]) => {
+      const b = new THREE.Mesh(spGeo, this.mats.spareBall);
+      b.position.set(bx, by, bz);
+      stool.add(b);
+    });
+
+    // Folded Retro Striped Athletic Towel draped over the edge of the stool!
+    const towel = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.16), this.mats.towelCream);
+    towel.position.set(0.16, 0.78, 0.12);
+    towel.rotation.y = 0.4;
+    stool.add(towel);
+    const tStripe = new THREE.Mesh(new THREE.BoxGeometry(0.265, 0.062, 0.036), this.mats.sweatbandRed);
+    tStripe.position.set(0.16, 0.78, 0.12);
+    tStripe.rotation.y = 0.4;
+    stool.add(tStripe);
+
+    this.scene.add(stool);
+  }
+
   _buildPaddleRig(frontMat, backMat, isRival = false) {
     const grp = new THREE.Group();
 
-    // 1. 5-Ply Laminated Hardwood Core Blade (authentic visible wood rim!)
+    // 1. 5-Ply Laminated Hardwood Core Blade (authentic visible multi-ply wood rim!)
     const core = new THREE.Mesh(createWoodCoreGeometry(), this.mats.plywoodEdge);
     core.castShadow = true;
     grp.add(core);
@@ -708,19 +753,24 @@ export class RallyArenaScene {
     back.rotation.y = Math.PI;
     grp.add(back);
 
-    // 3. Sculpted Flared Ergonomic Laminated Handle + Brass Butt-Cap Medallion!
+    // 3. Sculpted Flared Ergonomic Laminated Handle + Throat Medallion + Brass Butt-Cap!
     const handle = new THREE.Mesh(createFlaredHandleGeometry(), this.mats.handleWood);
     handle.position.set(0, -0.32, 0);
     handle.castShadow = true;
     grp.add(handle);
 
-    const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.02, 16), this.mats.brass);
+    const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.012, 16), this.mats.goldTrophy);
+    medallion.rotation.x = Math.PI / 2;
+    medallion.position.set(0, -0.45, 0.044);
+    grp.add(medallion);
+
+    const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.074, 0.022, 16), this.mats.brass);
     buttCap.scale.set(1.0, 1.0, 0.68);
     buttCap.position.set(0, -0.70, 0);
     grp.add(buttCap);
 
     if (isRival) {
-      // Charismatic "ACE 78" Rival Styling: Flush Striped Athletic Sweatband + Sleek 1978 Wraparound Aviator Shades!
+      // Charismatic "ACE 78": Knitted Varsity-Striped Sweatband + Curved Teardrop 1978 Aviators + Sweat Drop!
       this.rivalCrown = new THREE.Group();
       const bandPts = [];
       for (let i = 0; i <= 16; i++) {
@@ -728,60 +778,76 @@ export class RallyArenaScene {
         bandPts.push(new THREE.Vector3(Math.cos(a) * 0.34, Math.sin(a) * 0.365 + 0.035, 0.0));
       }
       const bandCurve = new THREE.CatmullRomCurve3(bandPts);
-      const bandMain = new THREE.Mesh(new THREE.TubeGeometry(bandCurve, 24, 0.044, 10, false), this.mats.sweatbandCream);
+      const bandMain = new THREE.Mesh(new THREE.TubeGeometry(bandCurve, 24, 0.046, 12, false), this.mats.sweatbandTerry);
       bandMain.scale.set(1.0, 1.0, 1.32);
       this.rivalCrown.add(bandMain);
 
-      // Flush crimson racing stripe hugging the exact arc of the white terry-cloth sweatband!
-      const stripePts = [];
-      for (let i = 0; i <= 16; i++) {
-        const a = Math.PI * (0.16 + (i / 16) * 0.68);
-        stripePts.push(new THREE.Vector3(Math.cos(a) * 0.354, Math.sin(a) * 0.378 + 0.035, 0.022));
-      }
-      const stripeCurve = new THREE.CatmullRomCurve3(stripePts);
-      const bandStripe = new THREE.Mesh(new THREE.TubeGeometry(stripeCurve, 22, 0.017, 8, false), this.mats.sweatbandRed);
-      this.rivalCrown.add(bandStripe);
-
       // Twin Physics-Fluttering Crimson & Gold Ribbon Tails!
-      this.rivalTail1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.044, 0.016), this.mats.sweatbandRed);
+      this.rivalTail1 = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.044, 0.016), this.mats.sweatbandRed);
       this.rivalTail1.position.set(0.37, 0.25, -0.02);
       this.rivalTail1.rotation.z = -0.32;
       this.rivalCrown.add(this.rivalTail1);
 
-      this.rivalTail2 = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.038, 0.016), this.mats.goldTrophy);
+      this.rivalTail2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.038, 0.016), this.mats.goldTrophy);
       this.rivalTail2.position.set(0.34, 0.18, -0.03);
       this.rivalTail2.rotation.z = -0.62;
       this.rivalCrown.add(this.rivalTail2);
 
-      // Sleek 1978 Retro Twin-Lens Aviator Sports Shades (distinct lenses + chrome bridge + lens glint!)
+      // Sleek Sculpted Teardrop 1978 Aviator Shades!
       this.rivalVisor = new THREE.Group();
-      this.rivalVisor.position.set(0, 0.13, 0.042);
+      this.rivalVisor.position.set(0, 0.13, 0.044);
 
-      const lensGeo = new THREE.BoxGeometry(0.165, 0.105, 0.026);
-      const frameGeo = new THREE.BoxGeometry(0.182, 0.122, 0.018);
-      const glintMat = new THREE.MeshBasicMaterial({ color: '#e6f8ff', transparent: true, opacity: 0.72 });
-      [-0.105, 0.105].forEach((lx) => {
-        const rim = new THREE.Mesh(frameGeo, this.mats.goldTrophy);
+      const glintMat = new THREE.MeshBasicMaterial({ color: '#ecfbff', transparent: true, opacity: 0.76 });
+      [-1, 1].forEach((side) => {
+        const lx = side * 0.105;
+        const rimGeo = createAviatorLensGeometry(side);
+        rimGeo.scale(1.10, 1.12, 0.72);
+        const rim = new THREE.Mesh(rimGeo, this.mats.goldTrophy);
         rim.position.set(lx, 0, -0.004);
-        rim.rotation.z = lx < 0 ? -0.06 : 0.06;
         this.rivalVisor.add(rim);
 
-        const lens = new THREE.Mesh(lensGeo, this.mats.visorGlass);
+        const lens = new THREE.Mesh(createAviatorLensGeometry(side), this.mats.visorGlass);
         lens.position.set(lx, 0, 0.004);
-        lens.rotation.z = lx < 0 ? -0.06 : 0.06;
         this.rivalVisor.add(lens);
 
-        const glint = new THREE.Mesh(new THREE.PlaneGeometry(0.055, 0.016), glintMat);
-        glint.position.set(lx - 0.025, 0.022, 0.019);
-        glint.rotation.z = 0.42;
+        const glint = new THREE.Mesh(new THREE.PlaneGeometry(0.056, 0.015), glintMat);
+        glint.position.set(lx - 0.022, 0.018, 0.018);
+        glint.rotation.z = 0.48;
         this.rivalVisor.add(glint);
       });
-      // Sleek top brow bridge bar connecting both lenses
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.022, 0.022), this.mats.goldTrophy);
-      bridge.position.set(0, 0.038, 0.004);
-      this.rivalVisor.add(bridge);
+
+      // Double-bar classic aviator gold nose bridge!
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.014, 0.016), this.mats.goldTrophy);
+      topBar.position.set(0, 0.052, 0.004);
+      this.rivalVisor.add(topBar);
+      const midBridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.014, 0.016), this.mats.goldTrophy);
+      midBridge.position.set(0, 0.026, 0.004);
+      this.rivalVisor.add(midBridge);
 
       this.rivalCrown.add(this.rivalVisor);
+
+      // Stylized Blue Cartoon Sweat Drop (pops near ACE 78's temple during Fever / Meteor Spike!)
+      const dropGeo = new THREE.ConeGeometry(0.038, 0.11, 10);
+      this.rivalSweat = new THREE.Mesh(dropGeo, this.mats.sweatDrop);
+      this.rivalSweat.position.set(-0.32, 0.24, 0.05);
+      this.rivalSweat.rotation.z = 0.35;
+      this.rivalSweat.visible = false;
+      this.rivalCrown.add(this.rivalSweat);
+
+      // 3D Spinning Charge Ring behind ACE 78 before Fast Balls / Curve Spins / Sky Lobs!
+      this.rivalChargeMat = new THREE.MeshBasicMaterial({
+        color: '#ff7038',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      this.rivalChargeRing = new THREE.Mesh(new THREE.RingGeometry(0.40, 0.49, 28), this.rivalChargeMat);
+      this.rivalChargeRing.position.set(0, 0.04, -0.06);
+      this.rivalChargeRing.visible = false;
+      grp.add(this.rivalChargeRing);
+
       grp.add(this.rivalCrown);
     }
 
@@ -789,14 +855,12 @@ export class RallyArenaScene {
   }
 
   _buildPaddles() {
-    // Player Crimson Pro Paddle — Sleek scale & ergonomic ready angle so the emerald court stays crystal-clear!
     this.playerPaddle = this._buildPaddleRig(this.mats.rubberRed, this.mats.rubberBlack, false);
     this.playerPaddle.scale.setScalar(0.84);
-    this.playerPaddle.position.set(0.54, 0.42, 2.46);
+    this.playerPaddle.position.set(0.42, 0.54, 2.18);
     this.playerPaddle.rotation.set(-0.26, -0.28, -0.18);
     this.scene.add(this.playerPaddle);
 
-    // Rival "ACE 78" Cobalt Champion Paddle
     this.rivalPaddle = this._buildPaddleRig(this.mats.rubberBlue, this.mats.rubberRed, true);
     this.rivalPaddle.scale.setScalar(0.96);
     this.rivalPaddle.position.set(0, 0.64, -2.40);
@@ -805,7 +869,7 @@ export class RallyArenaScene {
   }
 
   _buildBallAndRhythmGuides() {
-    // 1. Gleaming Sculpted 3D Celluloid Ping-Pong Ball with Authentic Rotating Star-Stripe Band!
+    // 1. Sculpted 3D Celluloid Ball + Spinning Equatorial Band + Dynamic Energy Vortex Ring!
     this.ballGroup = new THREE.Group();
     this.ballGroup.position.copy(this.ballPos);
     this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 20), this.mats.ball);
@@ -814,9 +878,21 @@ export class RallyArenaScene {
 
     const seam = new THREE.Mesh(new THREE.TorusGeometry(0.111, 0.008, 6, 24), this.mats.ballBand);
     this.ballGroup.add(seam);
+
+    // 3D Energy Aura Ring orbiting the ball during Fast / Curve / Lob shots!
+    this.ballAuraMat = new THREE.MeshBasicMaterial({
+      color: '#48e8ff',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.ballAuraRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.015, 8, 24), this.ballAuraMat);
+    this.ballAuraRing.visible = false;
+    this.ballGroup.add(this.ballAuraRing);
     this.scene.add(this.ballGroup);
 
-    // Crisp Ground Contact Shadow Disc
     this.ballShadowMat = new THREE.MeshBasicMaterial({
       color: '#04221c',
       transparent: true,
@@ -828,9 +904,9 @@ export class RallyArenaScene {
     this.ballShadow.position.set(0, 0.008, 0);
     this.scene.add(this.ballShadow);
 
-    // 2. 3D ON-TABLE LANDING TARGET BULLSEYE & CONTRACTING BEAT RING! (True 3D spatial rhythm clarity!)
+    // 2. 3D On-Table Landing Target Bullseye & Contracting Beat Ring + Subtle Bounce Flash Pillar!
     this.targetGroup = new THREE.Group();
-    this.targetGroup.position.set(0, 0.014, 1.15);
+    this.targetGroup.position.set(0, 0.015, 1.15);
     this.targetGroup.visible = false;
 
     this.targetCoreMat = new THREE.MeshBasicMaterial({
@@ -848,11 +924,11 @@ export class RallyArenaScene {
     this.targetFixedMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.90,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const fixedRing = new THREE.Mesh(new THREE.RingGeometry(0.21, 0.255, 32), this.targetFixedMat);
+    const fixedRing = new THREE.Mesh(new THREE.RingGeometry(0.21, 0.258, 32), this.targetFixedMat);
     fixedRing.rotation.x = -Math.PI / 2;
     this.targetGroup.add(fixedRing);
 
@@ -864,13 +940,13 @@ export class RallyArenaScene {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    this.targetShrinkRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.285, 32), this.targetShrinkMat);
+    this.targetShrinkRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.29, 32), this.targetShrinkMat);
     this.targetShrinkRing.rotation.x = -Math.PI / 2;
     this.targetShrinkRing.position.y = 0.004;
     this.targetGroup.add(this.targetShrinkRing);
     this.scene.add(this.targetGroup);
 
-    // 3. 3D Luminous Trajectory Arc Beads (shows exact 3D parabola / cyan banana curve / sky-lob path!)
+    // 3. 3D Luminous Trajectory Arc Beads
     const beadGeo = new THREE.SphereGeometry(0.032, 10, 8);
     for (let i = 0; i < 12; i++) {
       const bm = new THREE.MeshBasicMaterial({
@@ -886,7 +962,7 @@ export class RallyArenaScene {
       this.arcBeads.push({ mesh: bead, mat: bm });
     }
 
-    // 4. Dramatic Volumetric Sky-Lob Spotlight Cone (descends onto court during Meteor Spike!)
+    // 4. Dramatic Volumetric Sky-Lob Spotlight Cone
     this.lobSpotMat = new THREE.MeshBasicMaterial({
       color: '#ffe878',
       transparent: true,
@@ -900,7 +976,7 @@ export class RallyArenaScene {
     this.lobSpotCone.visible = false;
     this.scene.add(this.lobSpotCone);
 
-    // 5. 3D Acoustic Table-Bounce Expanding Shockwave Rings Pool!
+    // 5. 3D Acoustic Table-Bounce Expanding Shockwave Rings Pool
     for (let i = 0; i < 8; i++) {
       const m = new THREE.MeshBasicMaterial({
         color: '#ffe47a',
@@ -917,10 +993,25 @@ export class RallyArenaScene {
       this.scene.add(ring);
       this.tableRipples.push({ mesh: ring, mat: m, life: 0 });
     }
+
+    // 6. 3D Air Impact Shockwave Halo Rings Pool (vertical/angled rings bursting right at paddle-ball impact!)
+    for (let i = 0; i < 6; i++) {
+      const hm = new THREE.MeshBasicMaterial({
+        color: '#fff29c',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const hRing = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.21, 28), hm);
+      hRing.visible = false;
+      this.scene.add(hRing);
+      this.impactHalos.push({ mesh: hRing, mat: hm, life: 0 });
+    }
   }
 
   _buildScoreboardAndTrophy() {
-    // Live Dynamic 3D Vintage Flip-Card Scoreboard with Brass Frame!
     const sbGroup = new THREE.Group();
     sbGroup.position.set(0, 1.48, -3.65);
     this.scene.add(sbGroup);
@@ -940,7 +1031,7 @@ export class RallyArenaScene {
     });
     this.scoreboardGroup = sbGroup;
 
-    // HERO VICTORY CHAMPIONSHIP TROPHY (Multi-tiered walnut & brass plinth + S-curve golden handles + floating star!)
+    // HERO VICTORY CHAMPIONSHIP TROPHY + LAUREL RING + FLOATING STAR!
     this.trophyGroup = new THREE.Group();
     this.trophyGroup.position.set(0, 0.01, -0.42);
     this.trophyGroup.scale.setScalar(0.01);
@@ -964,7 +1055,6 @@ export class RallyArenaScene {
     cup.castShadow = true;
     this.trophyGroup.add(cup);
 
-    // Symmetric Sculpted S-Curve Golden Ribbon Handles!
     [-1, 1].forEach((s) => {
       const hCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(s * 0.31, 0.96, 0),
@@ -978,7 +1068,6 @@ export class RallyArenaScene {
       this.trophyGroup.add(hdl);
     });
 
-    // Floating Rotating 3D Golden Star Crest above the Trophy!
     const starGeo = new THREE.ExtrudeGeometry(createStarShape(0.15, 0.065), {
       depth: 0.04,
       bevelEnabled: true,
@@ -991,7 +1080,12 @@ export class RallyArenaScene {
     this.trophyStar.position.y = 1.38;
     this.trophyGroup.add(this.trophyStar);
 
-    // Subtle Warm Golden Victory Halo Beam BEHIND Trophy (never washes out the CHAMPION! scoreboard!)
+    // Subtle Orbiting Golden Laurel Ring framing the floating star!
+    this.trophyLaurel = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.014, 8, 32), this.mats.goldTrophy);
+    this.trophyLaurel.position.y = 1.38;
+    this.trophyLaurel.rotation.x = 0.55;
+    this.trophyGroup.add(this.trophyLaurel);
+
     const vBeamMat = new THREE.MeshBasicMaterial({
       color: '#ffdf78',
       transparent: true,
@@ -1006,7 +1100,6 @@ export class RallyArenaScene {
 
     this.scene.add(this.trophyGroup);
 
-    // Comical Defeat Giant Beach Ball!
     this.beachBall = new THREE.Mesh(new THREE.SphereGeometry(0.52, 24, 20), this.mats.beachBall);
     this.beachBall.position.set(0, 2.8, 1.4);
     this.beachBall.visible = false;
@@ -1014,7 +1107,7 @@ export class RallyArenaScene {
   }
 
   _buildParticlesAndConfetti() {
-    const maxP = 120;
+    const maxP = 140;
     this.pPos = new Float32Array(maxP * 3);
     this.pCol = new Float32Array(maxP * 3);
     for (let i = 0; i < maxP; i++) {
@@ -1040,10 +1133,9 @@ export class RallyArenaScene {
     this.burstPoints.renderOrder = 25;
     this.scene.add(this.burstPoints);
 
-    // Celebratory Gold, Crimson, Teal & Ivory Confetti!
     const cGeo = new THREE.PlaneGeometry(0.11, 0.065);
     const cMats = [this.mats.goldTrophy, this.mats.pennantRed, this.mats.pennantTeal, this.mats.pennantCream];
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 42; i++) {
       const m = new THREE.Mesh(cGeo, cMats[i % 4]);
       m.visible = false;
       this.scene.add(m);
@@ -1072,6 +1164,22 @@ export class RallyArenaScene {
     }
   }
 
+  spawnImpactHalo(pos, hex = '#ffe888', scale = 1.0) {
+    for (let i = 0; i < this.impactHalos.length; i++) {
+      const h = this.impactHalos[i];
+      if (h.life <= 0) {
+        h.life = 1.0;
+        h.baseScale = scale;
+        h.mesh.visible = true;
+        h.mesh.position.copy(pos);
+        h.mesh.rotation.set(0.25, 0, Math.random() * Math.PI);
+        h.mesh.scale.setScalar(0.55 * scale);
+        h.mat.color.set(hex);
+        break;
+      }
+    }
+  }
+
   spawnSparks(pos, count = 24, hex = '#ffe278', spdMul = 2.8) {
     const c = new THREE.Color(hex);
     let n = 0;
@@ -1093,8 +1201,8 @@ export class RallyArenaScene {
     }
   }
 
-  updateScoreboard(playerPts, rivalPts, statusText) {
-    this.textures.scoreboard.draw(playerPts, rivalPts, statusText);
+  updateScoreboard(playerPts, rivalPts, statusText, fever = false) {
+    this.textures.scoreboard.draw(playerPts, rivalPts, statusText, fever);
   }
 
   updateCameraAspect(aspect) {
@@ -1119,10 +1227,11 @@ export class RallyArenaScene {
     this.endingMode = null;
     this.endingTime = 0;
     this.playerSwing = 0;
+    this.playerHitFlash = 0;
     this.rivalSwing = 0;
+    this.rivalWindup = 0;
     this.rivalKnockback = 0;
     this.rivalChargeGlow = 0;
-    this.rivalChargeType = 'normal';
     this.netRipple = 0;
     this.ballSquash = 0;
     this.ballTrail = [];
@@ -1130,20 +1239,22 @@ export class RallyArenaScene {
     this.beachBall.visible = false;
     this.targetGroup.visible = false;
     this.lobSpotCone.visible = false;
+    this.rivalSweat.visible = false;
+    this.rivalChargeRing.visible = false;
     this.arcBeads.forEach((b) => { b.mesh.visible = false; });
     this.rivalCrown.position.set(0, 0, 0);
     this.rivalCrown.rotation.set(0, 0, 0);
-    this.rivalVisor.position.set(0, 0.12, 0.042);
+    this.rivalVisor.position.set(0, 0.13, 0.044);
     this.rivalVisor.rotation.set(0, 0, 0);
-    this.updateScoreboard(0, 0, 'TOKYO CLUB · LIVE');
+    this.updateScoreboard(0, 0, 'TOKYO CLUB · LIVE', false);
   }
 
   setPhase(p) {
     if (p > this.phase) {
       this.phase = p;
-      this.crowdCheer = Math.max(this.crowdCheer, 1.2);
+      this.crowdCheer = Math.max(this.crowdCheer, 1.3);
       this.triggerShake(0.065, 0.22);
-      this.spawnSparks(new THREE.Vector3(0, 0.85, 0), 26, '#ffe478', 3.2);
+      this.spawnSparks(new THREE.Vector3(0, 0.85, 0), 28, '#ffe478', 3.4);
     }
   }
 
@@ -1158,36 +1269,42 @@ export class RallyArenaScene {
 
   triggerRivalServe(ev) {
     this.rivalSwing = 1.0;
+    this.rivalWindup = 0;
     this.rivalTargetX = (ev.side || 0) * 0.52;
     this.ballMode = ev.type;
     this.ballSquash = 1.0;
-    this.netRipple = 0.55;
+    this.netRipple = 0.58;
     const col = ev.type === 'fast' ? '#ff6242' : (ev.type === 'curve' ? '#48e6ff' : (ev.type === 'lob' ? '#ffe672' : '#fff7dc'));
-    this.spawnSparks(new THREE.Vector3(this.rivalTargetX, 0.64, -2.22), 16, col, 2.5);
+    const sPos = new THREE.Vector3(this.rivalTargetX, 0.64, -2.22);
+    this.spawnSparks(sPos, 18, col, 2.5);
+    this.spawnImpactHalo(sPos, col, 0.72);
   }
 
   triggerPlayerBounce(ev) {
     const bx = (ev.side || 0) * 0.66;
     const col = ev.type === 'fast' ? '#ff6842' : (ev.type === 'curve' ? '#48e6ff' : '#ffe478');
-    this.ballSquash = 1.0;
+    this.ballSquash = 1.1;
     this.spawnTableRipple(bx, 1.15, col);
-    this.spawnSparks(new THREE.Vector3(bx, 0.08, 1.15), 14, col, 1.9);
+    this.spawnSparks(new THREE.Vector3(bx, 0.08, 1.15), 16, col, 2.0);
   }
 
-  triggerPlayerSmash(ev, perfect = true) {
+  triggerPlayerSmash(ev, perfect = true, swipeDir = 1) {
     this.playerSwing = 1.0;
     this.playerSwingType = ev.type;
-    this.ballSquash = 1.2;
-    this.netRipple = ev.type === 'lob' ? 1.4 : 0.85;
-    this.fovPunch = ev.type === 'lob' ? 4.8 : (perfect ? 2.6 : 1.2);
-    this.crowdCheer = Math.min(1.6, this.crowdCheer + (ev.type === 'lob' ? 1.4 : (perfect ? 0.85 : 0.35)));
-    this.camKick.set((ev.side || 0) * 0.10, -0.06, -0.20);
-    this.triggerShake(ev.type === 'lob' ? 0.15 : (perfect ? 0.078 : 0.04), ev.type === 'lob' ? 0.34 : 0.17);
+    this.playerSwingDir = swipeDir || (ev.side < 0 ? -1 : 1);
+    this.playerHitFlash = 1.0;
+    this.ballSquash = 1.3;
+    this.netRipple = ev.type === 'lob' ? 1.5 : 0.90;
+    this.fovPunch = ev.type === 'lob' ? 5.2 : (perfect ? 2.8 : 1.3);
+    this.crowdCheer = Math.min(1.8, this.crowdCheer + (ev.type === 'lob' ? 1.5 : (perfect ? 0.90 : 0.40)));
+    this.camKick.set((ev.side || 0) * 0.11, -0.06, -0.22);
+    this.triggerShake(ev.type === 'lob' ? 0.16 : (perfect ? 0.08 : 0.042), ev.type === 'lob' ? 0.35 : 0.18);
 
     const col = ev.type === 'lob' ? '#fff088' : (ev.type === 'curve' ? '#58eaff' : (ev.type === 'fast' ? '#ff8248' : '#ffe278'));
-    this.spawnSparks(this.ballPos, ev.type === 'lob' ? 42 : (perfect ? 28 : 16), col, ev.type === 'lob' ? 4.6 : 3.2);
+    this.spawnSparks(this.ballPos, ev.type === 'lob' ? 46 : (perfect ? 30 : 18), col, ev.type === 'lob' ? 4.8 : 3.4);
+    this.spawnImpactHalo(this.ballPos, col, ev.type === 'lob' ? 1.55 : (perfect ? 1.12 : 0.85));
     if (ev.type === 'lob') {
-      this.rivalKnockback = 1.15;
+      this.rivalKnockback = 1.25;
     }
   }
 
@@ -1201,17 +1318,21 @@ export class RallyArenaScene {
     this.endingTime = 0;
     this.targetGroup.visible = false;
     this.lobSpotCone.visible = false;
+    this.rivalChargeRing.visible = false;
     this.arcBeads.forEach((b) => { b.mesh.visible = false; });
     if (victory) {
       this.rivalKnockback = 1.3;
-      this.crowdCheer = 2.0;
+      this.crowdCheer = 2.2;
       this.trophyGroup.visible = true;
-      this.updateScoreboard(11, 0, 'CHAMPION!');
-      this.spawnSparks(new THREE.Vector3(0, 0.95, -0.42), 40, '#ffe880', 4.4);
+      this.updateScoreboard(11, 0, 'CHAMPION!', true);
+      // Twin left & right championship confetti cannons!
+      this.spawnSparks(new THREE.Vector3(-1.35, 0.3, -0.6), 28, '#ffe880', 4.6);
+      this.spawnSparks(new THREE.Vector3(1.35, 0.3, -0.6), 28, '#ff7a68', 4.6);
+      this.spawnSparks(new THREE.Vector3(0, 1.0, -0.42), 34, '#fff2a4', 4.2);
     } else {
       this.beachBall.visible = true;
       this.beachBall.position.set(0, 3.0, 1.50);
-      this.updateScoreboard(0, 11, 'REMATCH?');
+      this.updateScoreboard(0, 11, 'REMATCH?', false);
     }
   }
 
@@ -1228,7 +1349,6 @@ export class RallyArenaScene {
     };
   }
 
-  // Exact Beat-Locked 3D Parabolic Ball Trajectory + 3D Table Target & Luminous Arc Ribbon!
   updateBallForBeat(beat, activeEv, prevReturn) {
     if (this.endingMode) {
       this.ballGroup.visible = false;
@@ -1245,6 +1365,14 @@ export class RallyArenaScene {
     let y = 0.45;
     let z = -2.2;
     let showGuides = false;
+
+    // Pre-Serve Anticipation Windup telegraph (0.42 beats before Rival swings!)
+    if (activeEv && beat >= activeEv.serveBeat - 0.42 && beat < activeEv.serveBeat) {
+      this.rivalWindup = THREE.MathUtils.clamp((beat - (activeEv.serveBeat - 0.42)) / 0.42, 0, 1);
+      this.rivalTargetX = (activeEv.side || 0) * 0.42;
+    } else {
+      this.rivalWindup = 0;
+    }
 
     if (activeEv && beat >= activeEv.serveBeat && beat <= activeEv.hitBeat + 0.52) {
       showGuides = true;
@@ -1268,7 +1396,6 @@ export class RallyArenaScene {
         y = Math.max(0.12, THREE.MathUtils.lerp(0.12, activeEv.type === 'lob' ? 0.92 : 0.56, Math.min(1, u)) + Math.sin(Math.min(1, u) * Math.PI) * apexH);
       }
 
-      // Update 3D On-Table Landing Target Bullseye & Contracting Beat Ring!
       const totalDur = Math.max(0.4, activeEv.hitBeat - activeEv.serveBeat);
       const approach = THREE.MathUtils.clamp((activeEv.hitBeat - beat) / totalDur, 0, 1);
       const inStrike = (activeEv.hitBeat - beat) <= (activeEv.type === 'fast' ? 0.54 : 0.70);
@@ -1277,11 +1404,10 @@ export class RallyArenaScene {
       this.targetGroup.visible = true;
       this.targetGroup.position.set(bounceX, 0.015, 1.15);
       this.targetCoreMat.color.set(guideCol);
-      this.targetCoreMat.opacity = inStrike ? 0.56 : 0.28;
+      this.targetCoreMat.opacity = inStrike ? 0.62 : 0.30;
       this.targetShrinkMat.color.set(inStrike ? '#ffffff' : guideCol);
       this.targetShrinkRing.scale.setScalar(1.0 + approach * 1.95);
 
-      // Update 3D Luminous Trajectory Arc Beads (shows path right in 3D space!)
       for (let i = 0; i < this.arcBeads.length; i++) {
         const b = this.arcBeads[i];
         const bu = (i + 1) / (this.arcBeads.length + 1);
@@ -1289,42 +1415,43 @@ export class RallyArenaScene {
         b.mesh.visible = true;
         b.mesh.position.set(bp.x, bp.y, bp.z);
         b.mat.color.set(guideCol);
-        b.mat.opacity = 0.26 + Math.sin(bu * Math.PI) * 0.42;
-        const bs = (activeEv.type === 'curve' || activeEv.type === 'lob') ? 1.15 : 0.85;
-        b.mesh.scale.setScalar(bs);
+        b.mat.opacity = 0.28 + Math.sin(bu * Math.PI) * 0.46;
+        b.mesh.scale.setScalar((activeEv.type === 'curve' || activeEv.type === 'lob') ? 1.18 : 0.88);
       }
 
-      // Dramatic Golden Sky-Lob Spotlight Beam!
       if (activeEv.type === 'lob') {
         this.lobSpotCone.visible = true;
         this.lobSpotCone.position.set(hitX, 1.9, 1.85);
-        this.lobSpotMat.opacity = inStrike ? 0.26 : 0.14;
+        this.lobSpotMat.opacity = inStrike ? 0.24 : 0.13;
       } else {
         this.lobSpotCone.visible = false;
       }
     } else if (prevReturn && beat >= prevReturn.startBeat && beat <= prevReturn.endBeat) {
+      // ZERO-TELEPORT continuous physics return starting from exact impact point (startX, startY, startZ)!
       const u = THREE.MathUtils.clamp((beat - prevReturn.startBeat) / Math.max(0.15, prevReturn.endBeat - prevReturn.startBeat), 0, 1);
       const midU = 0.56;
+      const sx = prevReturn.startX;
+      const sy = prevReturn.startY ?? 0.56;
+      const sz = prevReturn.startZ ?? 2.35;
       if (u < midU) {
         const k = u / midU;
-        const retCurve = prevReturn.type === 'curve' ? Math.sin(k * Math.PI) * -0.45 : 0;
-        x = THREE.MathUtils.lerp(prevReturn.startX, prevReturn.targetX * 0.7, k) + retCurve;
-        z = THREE.MathUtils.lerp(2.35, -1.25, k);
-        y = THREE.MathUtils.lerp(0.56, 0.12, k) + Math.sin(k * Math.PI) * (prevReturn.type === 'lob' ? 0.50 : 0.72);
+        const retCurve = prevReturn.type === 'curve' ? Math.sin(k * Math.PI) * (prevReturn.swipeDir || 1) * 0.50 : 0;
+        x = THREE.MathUtils.lerp(sx, prevReturn.targetX * 0.72, k) + retCurve;
+        z = THREE.MathUtils.lerp(sz, -1.25, k);
+        y = THREE.MathUtils.lerp(sy, 0.12, k) + Math.sin(k * Math.PI) * (prevReturn.type === 'lob' ? 0.46 : 0.72);
       } else {
         const k = (u - midU) / (1 - midU);
         if (!prevReturn.bouncedRival) {
           prevReturn.bouncedRival = true;
-          this.ballSquash = 0.9;
-          this.spawnTableRipple(prevReturn.targetX * 0.7, -1.25, '#fff4cc');
+          this.ballSquash = 0.95;
+          this.spawnTableRipple(prevReturn.targetX * 0.72, -1.25, '#fff4cc');
         }
-        x = THREE.MathUtils.lerp(prevReturn.targetX * 0.7, prevReturn.targetX, k);
+        x = THREE.MathUtils.lerp(prevReturn.targetX * 0.72, prevReturn.targetX, k);
         z = THREE.MathUtils.lerp(-1.25, -2.22, k);
         y = THREE.MathUtils.lerp(0.12, 0.64, k) + Math.sin(k * Math.PI) * 0.30;
       }
       this.rivalTargetX = prevReturn.targetX;
     } else {
-      // Lively Warm-Up Rally on Ready Screen!
       const t = performance.now() / 1000;
       const cyc = (t * 1.25) % 2;
       const toPlayer = cyc < 1;
@@ -1346,30 +1473,39 @@ export class RallyArenaScene {
     this.ballGroup.position.copy(this.ballPos);
     this.ballLight.position.set(x, y + 0.35, z);
 
-    // Ball visual energy color-coding
+    // Ball energy visual + orbiting 3D aura ring on special shots or Fever!
+    const showAura = showGuides && (this.ballMode !== 'normal' || this.comboHeat > 0.48);
+    this.ballAuraRing.visible = showAura;
     if (this.ballMode === 'fast') {
       this.mats.ball.color.set('#ff9248');
       this.mats.ball.emissive.set('#ff3614');
       this.mats.ball.emissiveIntensity = 0.92;
       this.ballLight.color.set('#ff642e');
+      this.ballAuraMat.color.set('#ff6832');
+      this.ballAuraMat.opacity = 0.78;
     } else if (this.ballMode === 'curve') {
       this.mats.ball.color.set('#d8fdff');
       this.mats.ball.emissive.set('#28dcff');
       this.mats.ball.emissiveIntensity = 0.84;
       this.ballLight.color.set('#48e6ff');
+      this.ballAuraMat.color.set('#48ecff');
+      this.ballAuraMat.opacity = 0.82;
     } else if (this.ballMode === 'lob') {
       this.mats.ball.color.set('#fff9c4');
       this.mats.ball.emissive.set('#ffc224');
       this.mats.ball.emissiveIntensity = 0.96;
       this.ballLight.color.set('#ffe05e');
+      this.ballAuraMat.color.set('#fff078');
+      this.ballAuraMat.opacity = 0.85;
     } else {
       this.mats.ball.color.set('#fffef8');
-      this.mats.ball.emissive.set('#ffe088');
-      this.mats.ball.emissiveIntensity = 0.30;
+      this.mats.ball.emissive.set(this.comboHeat > 0.48 ? '#ffbe44' : '#ffe088');
+      this.mats.ball.emissiveIntensity = this.comboHeat > 0.48 ? 0.56 : 0.30;
       this.ballLight.color.set('#ffe486');
+      this.ballAuraMat.color.set('#ffe478');
+      this.ballAuraMat.opacity = 0.52;
     }
 
-    // Contact shadow right on the emerald table
     const onTable = Math.abs(x) < 1.28 && Math.abs(z) < 2.32;
     this.ballShadow.visible = onTable;
     if (onTable) {
@@ -1380,7 +1516,7 @@ export class RallyArenaScene {
     }
 
     this.ballTrail.push({ pos: this.ballPos.clone(), mode: this.ballMode });
-    if (this.ballTrail.length > 16) this.ballTrail.shift();
+    if (this.ballTrail.length > 18) this.ballTrail.shift();
   }
 
   update(dt, time, playing, comboHeat = 0, upcomingType = 'normal') {
@@ -1390,14 +1526,26 @@ export class RallyArenaScene {
     this.fovPunch = THREE.MathUtils.lerp(this.fovPunch, 0, Math.min(1, dt * 8));
     this.camKick.lerp(new THREE.Vector3(), Math.min(1, dt * 10));
 
-    // Elastic Ball Squash & Spin!
+    // Overhead Sports Lamps pulse warmly on the beat & glow richer in Fever!
+    for (let i = 0; i < this.lampGlows.length; i++) {
+      this.lampGlows[i].opacity = 0.04 + this.beatPulse * 0.035 + this.comboHeat * 0.065;
+    }
+
+    // Elastic Ball Squash, Spin & Aura Vortex!
     this.ballSquash = Math.max(0, this.ballSquash - dt * 7.5);
     const sq = this.ballSquash * 0.28;
     this.ballGroup.scale.set(1 + sq, 1 - sq * 0.8, 1 + sq);
-    this.ballGroup.rotation.x += dt * (this.ballMode === 'fast' ? 22 : 12);
-    this.ballGroup.rotation.z += dt * (this.ballMode === 'curve' ? 28 : 6);
+    this.ballGroup.rotation.x += dt * (this.ballMode === 'fast' ? 24 : 13);
+    this.ballGroup.rotation.z += dt * (this.ballMode === 'curve' ? 30 : 6);
+    if (this.ballAuraRing.visible) {
+      this.ballAuraRing.rotation.x = time * 12;
+      this.ballAuraRing.rotation.y = time * 9;
+    }
 
-    // 1. Player Crimson Championship Paddle Animation!
+    // 1. Player Crimson Championship Paddle (Directional Forehand / Backhand / Whip Curve + Rubber Flash!)
+    this.playerHitFlash = Math.max(0, this.playerHitFlash - dt * 5.2);
+    this.mats.rubberRed.emissiveIntensity = this.playerHitFlash * 0.55;
+
     const restX = playing ? this.playerTargetX + 0.14 : 0.42 + Math.sin(time * 1.6) * 0.22;
     const restY = playing ? 0.42 : 0.54;
     const restZ = playing ? 2.46 : 2.18;
@@ -1406,17 +1554,18 @@ export class RallyArenaScene {
       this.playerSwing = Math.max(0, this.playerSwing - dt * 5.8);
       const p = 1 - this.playerSwing;
       const arc = Math.sin(p * Math.PI);
-      const stretch = 0.84 * (1 + arc * 0.14);
-      this.playerPaddle.scale.set(stretch, 0.84 * (1 - arc * 0.06), 0.84);
+      const dir = this.playerSwingDir;
+      const stretch = 0.84 * (1 + arc * 0.15);
+      this.playerPaddle.scale.set(stretch, 0.84 * (1 - arc * 0.07), 0.84);
       if (this.playerSwingType === 'lob') {
-        this.playerPaddle.position.set(px, 0.54 + arc * 0.72, 2.46 - arc * 0.82);
-        this.playerPaddle.rotation.set(-0.2 - arc * 1.25, 0, -0.1);
+        this.playerPaddle.position.set(px, 0.54 + arc * 0.74, 2.46 - arc * 0.84);
+        this.playerPaddle.rotation.set(-0.2 - arc * 1.28, 0, -0.1);
       } else if (this.playerSwingType === 'curve') {
-        this.playerPaddle.position.set(px + (p - 0.5) * 0.78, 0.48 + arc * 0.26, 2.46 - arc * 0.62);
-        this.playerPaddle.rotation.set(-0.26, -0.68 + p * 1.36, -0.40);
+        this.playerPaddle.position.set(px + (p - 0.5) * 0.84 * dir, 0.48 + arc * 0.28, 2.46 - arc * 0.64);
+        this.playerPaddle.rotation.set(-0.26, (-0.72 + p * 1.44) * dir, -0.42 * dir);
       } else {
-        this.playerPaddle.position.set(px, 0.46 + arc * 0.28, 2.46 - arc * 0.66);
-        this.playerPaddle.rotation.set(-0.24 - arc * 0.78, -0.22 + arc * 0.44, -0.14);
+        this.playerPaddle.position.set(px, 0.46 + arc * 0.28, 2.46 - arc * 0.68);
+        this.playerPaddle.rotation.set(-0.24 - arc * 0.80, (-0.24 + arc * 0.48) * dir, -0.16 * dir);
       }
     } else if (this.endingMode === 'victory') {
       this.playerPaddle.scale.setScalar(0.84);
@@ -1434,30 +1583,51 @@ export class RallyArenaScene {
       this.playerPaddle.rotation.z = THREE.MathUtils.lerp(this.playerPaddle.rotation.z, -0.18 - px * 0.22, Math.min(1, dt * 11));
     }
 
-    // 2. Rival "ACE 78" Cobalt Paddle + Expressive Visor & Fluttering Ribbon Tails!
-    const isSpecial = upcomingType === 'fast' || upcomingType === 'curve';
+    // 2. Rival "ACE 78" + Expressive Aviators + Anticipation Charge Ring + Sweat Drop!
+    const isSpecial = upcomingType === 'fast' || upcomingType === 'curve' || upcomingType === 'lob';
     this.rivalChargeGlow = THREE.MathUtils.lerp(this.rivalChargeGlow, isSpecial ? 1 : 0, Math.min(1, dt * 8));
     if (upcomingType === 'fast') {
       this.mats.rubberBlue.emissive.set('#e83c18');
       this.mats.visorGlass.emissive.set('#ff6422');
-      this.mats.visorGlass.emissiveIntensity = 0.25 + this.rivalChargeGlow * 1.1;
+      this.mats.visorGlass.emissiveIntensity = 0.25 + this.rivalChargeGlow * 1.15;
+      this.rivalChargeMat.color.set('#ff6832');
     } else if (upcomingType === 'curve') {
       this.mats.rubberBlue.emissive.set('#18a4d8');
       this.mats.visorGlass.emissive.set('#38e8ff');
-      this.mats.visorGlass.emissiveIntensity = 0.25 + this.rivalChargeGlow * 0.95;
+      this.mats.visorGlass.emissiveIntensity = 0.25 + this.rivalChargeGlow * 1.0;
+      this.rivalChargeMat.color.set('#48eaff');
+    } else if (upcomingType === 'lob') {
+      this.mats.rubberBlue.emissive.set('#c48814');
+      this.mats.visorGlass.emissive.set('#ffe466');
+      this.mats.visorGlass.emissiveIntensity = 0.25 + this.rivalChargeGlow * 1.0;
+      this.rivalChargeMat.color.set('#ffe878');
     } else {
       this.mats.rubberBlue.emissive.set('#102e62');
       this.mats.visorGlass.emissive.set('#ffb848');
       this.mats.visorGlass.emissiveIntensity = 0.14;
     }
-    this.mats.rubberBlue.emissiveIntensity = 0.06 + this.rivalChargeGlow * 0.55;
+    this.mats.rubberBlue.emissiveIntensity = 0.06 + this.rivalChargeGlow * 0.52;
 
-    // Physics ribbon tail flutter!
+    // 3D Charge Aura Ring during pre-serve windup on special shots!
+    const showCharge = !this.endingMode && isSpecial && this.rivalWindup > 0.05;
+    this.rivalChargeRing.visible = showCharge;
+    if (showCharge) {
+      this.rivalChargeMat.opacity = this.rivalWindup * 0.85;
+      this.rivalChargeRing.scale.setScalar(1.35 - this.rivalWindup * 0.35);
+      this.rivalChargeRing.rotation.z = time * 8;
+    }
+
+    // Cartoon Blue Sweat Drop pops when player is in Fever streak or hits Meteor Spike!
+    const sweating = !this.endingMode && (this.comboHeat > 0.44 || this.rivalKnockback > 0.1);
+    this.rivalSweat.visible = sweating;
+    if (sweating) {
+      this.rivalSweat.position.y = 0.24 + Math.abs(Math.sin(time * 9.0)) * 0.09;
+    }
+
     this.rivalTail1.rotation.z = -0.32 + Math.sin(time * 9.5) * 0.18;
     this.rivalTail2.rotation.z = -0.62 + Math.cos(time * 8.2) * 0.22;
 
     if (this.endingMode === 'victory') {
-      // Rival steps politely off to the far-right court edge bowing so Golden Trophy stands completely unobstructed!
       this.rivalPaddle.position.lerp(new THREE.Vector3(1.18, 0.52, -2.28), Math.min(1, dt * 5));
       this.rivalPaddle.rotation.x = THREE.MathUtils.lerp(this.rivalPaddle.rotation.x, 0.58, Math.min(1, dt * 5));
       this.rivalPaddle.rotation.y = THREE.MathUtils.lerp(this.rivalPaddle.rotation.y, -0.45, Math.min(1, dt * 5));
@@ -1469,33 +1639,38 @@ export class RallyArenaScene {
       const rx = THREE.MathUtils.lerp(this.rivalPaddle.position.x, this.rivalTargetX, Math.min(1, dt * 10));
       this.rivalPaddle.position.set(rx, 0.64 + kb * 0.48, -2.40 - kb * 1.05);
       this.rivalPaddle.rotation.x = 0.14 - kb * 1.35;
-      // Cartoon shock visor pop!
-      this.rivalVisor.position.y = 0.12 + kb * 0.22;
-      this.rivalVisor.rotation.z = Math.sin(time * 24) * 0.25 * kb;
+      this.rivalVisor.position.y = 0.13 + kb * 0.22;
+      this.rivalVisor.rotation.z = Math.sin(time * 24) * 0.26 * kb;
     } else if (this.rivalSwing > 0) {
       this.rivalSwing = Math.max(0, this.rivalSwing - dt * 5.6);
       const arc = Math.sin((1 - this.rivalSwing) * Math.PI);
       const rx = THREE.MathUtils.lerp(this.rivalPaddle.position.x, this.rivalTargetX, Math.min(1, dt * 12));
-      this.rivalPaddle.position.set(rx, 0.64 + arc * 0.24, -2.40 + arc * 0.52);
-      this.rivalPaddle.rotation.set(0.14 + arc * 0.68, 0, 0.06);
-      this.rivalVisor.position.y = THREE.MathUtils.lerp(this.rivalVisor.position.y, 0.12, Math.min(1, dt * 10));
+      this.rivalPaddle.position.set(rx, 0.64 + arc * 0.24, -2.40 + arc * 0.54);
+      this.rivalPaddle.rotation.set(0.14 + arc * 0.72, 0, 0.06);
+      this.rivalVisor.position.y = THREE.MathUtils.lerp(this.rivalVisor.position.y, 0.13, Math.min(1, dt * 10));
       this.rivalVisor.rotation.z = THREE.MathUtils.lerp(this.rivalVisor.rotation.z, 0, Math.min(1, dt * 10));
     } else {
       const rx = THREE.MathUtils.lerp(this.rivalPaddle.position.x, this.rivalTargetX, Math.min(1, dt * 10));
       const hop = this.beatPulse * 0.10;
-      const squashY = 0.96 * (1 + this.beatPulse * 0.07);
-      const squashX = 0.96 * (1 - this.beatPulse * 0.05);
+      const windBackZ = -this.rivalWindup * 0.32;
+      const windTiltX = -this.rivalWindup * 0.42;
+      const squashY = 0.96 * (1 + this.beatPulse * 0.07 - this.rivalWindup * 0.08);
+      const squashX = 0.96 * (1 - this.beatPulse * 0.05 + this.rivalWindup * 0.08);
       this.rivalPaddle.scale.set(squashX, squashY, 0.96);
-      this.rivalPaddle.position.set(rx, 0.64 + hop, -2.40);
-      this.rivalPaddle.rotation.set(0.14, 0, Math.sin(time * 2.8) * 0.09);
-      this.rivalVisor.position.y = THREE.MathUtils.lerp(this.rivalVisor.position.y, 0.12, Math.min(1, dt * 10));
-      this.rivalVisor.rotation.z = THREE.MathUtils.lerp(this.rivalVisor.rotation.z, upcomingType === 'curve' ? 0.16 : 0, Math.min(1, dt * 10));
+      this.rivalPaddle.position.set(rx, 0.64 + hop, -2.40 + windBackZ);
+      this.rivalPaddle.rotation.set(0.14 + windTiltX, 0, Math.sin(time * 2.8) * 0.09);
+      this.rivalVisor.position.y = THREE.MathUtils.lerp(this.rivalVisor.position.y, 0.13, Math.min(1, dt * 10));
+      this.rivalVisor.rotation.z = THREE.MathUtils.lerp(
+        this.rivalVisor.rotation.z,
+        upcomingType === 'curve' ? 0.15 : (sweating ? -0.10 : 0),
+        Math.min(1, dt * 10)
+      );
     }
 
-    // 3. Cheering Bleacher Spectators Bouncing in Sync with Beat & Smashes!
+    // 3. Cheering Bleacher Spectators & Fan Signs!
     for (let i = 0; i < this.spectators.length; i++) {
       const sp = this.spectators[i];
-      const cheerHop = this.crowdCheer > 0.05 ? Math.abs(Math.sin(time * 12 + sp.phase)) * 0.22 * Math.min(1.2, this.crowdCheer) : 0;
+      const cheerHop = this.crowdCheer > 0.05 ? Math.abs(Math.sin(time * 12 + sp.phase)) * 0.22 * Math.min(1.25, this.crowdCheer) : 0;
       const beatHop = this.beatPulse * 0.065 * (0.6 + 0.4 * Math.sin(sp.phase));
       sp.group.position.y = sp.baseY + beatHop + cheerHop;
       sp.arm.rotation.z = -sp.side * (0.25 + Math.sin(time * (4.5 + this.crowdCheer * 8) + sp.phase) * (0.28 + this.crowdCheer * 0.45));
@@ -1508,7 +1683,7 @@ export class RallyArenaScene {
       d.mesh.position.y = d.by + Math.cos(time * d.spd * 0.8 + d.ph) * 0.18;
     }
 
-    // 5. Real Vertex-Wave Center Net Ripple!
+    // 5. Real Vertex-Wave Center Net Ripple
     if (this.netRipple > 0.005) {
       this.netRipple = Math.max(0, this.netRipple - dt * 3.6);
       const pos = this.netGeo.attributes.position;
@@ -1516,27 +1691,33 @@ export class RallyArenaScene {
         const bx = this.netBasePos[i * 3];
         const by = this.netBasePos[i * 3 + 1];
         const edgeMask = 1 - Math.pow(bx / 1.38, 2);
-        const wave = Math.sin(bx * 4.5 + time * 36) * 0.065 * this.netRipple * Math.max(0, edgeMask) * (by + 0.20);
+        const wave = Math.sin(bx * 4.5 + time * 36) * 0.068 * this.netRipple * Math.max(0, edgeMask) * (by + 0.20);
         pos.setZ(i, wave);
       }
       pos.needsUpdate = true;
     }
 
-    // 6. Expanding Acoustic Table Ripples
+    // 6. Expanding Acoustic Table Ripples + 3D Impact Shockwave Halos
     for (let i = 0; i < this.tableRipples.length; i++) {
       const r = this.tableRipples[i];
       if (r.life <= 0) continue;
       r.life -= dt * 2.5;
-      if (r.life <= 0) {
-        r.mesh.visible = false;
-        continue;
-      }
+      if (r.life <= 0) { r.mesh.visible = false; continue; }
       const u = 1 - r.life;
-      r.mesh.scale.setScalar(0.55 + u * 3.5);
+      r.mesh.scale.setScalar(0.55 + u * 3.6);
       r.mat.opacity = r.life * 0.90;
     }
+    for (let i = 0; i < this.impactHalos.length; i++) {
+      const h = this.impactHalos[i];
+      if (h.life <= 0) continue;
+      h.life -= dt * 3.4;
+      if (h.life <= 0) { h.mesh.visible = false; continue; }
+      const u = 1 - h.life;
+      h.mesh.scale.setScalar((0.55 + u * 2.6) * h.baseScale);
+      h.mat.opacity = h.life * 0.92;
+    }
 
-    // 7. Victory Trophy + Star Spin / Defeat Beach Ball
+    // 7. Victory Trophy + Star & Laurel Spin / Defeat Beach Ball
     if (this.endingMode) {
       this.endingTime += dt;
       if (this.endingMode === 'victory') {
@@ -1546,6 +1727,8 @@ export class RallyArenaScene {
         this.trophyGroup.rotation.y = Math.sin(time * 0.9) * 0.45;
         this.trophyStar.rotation.y = time * 2.4;
         this.trophyStar.position.y = 1.38 + Math.sin(time * 3.2) * 0.06;
+        this.trophyLaurel.rotation.z = time * 1.8;
+        this.trophyLaurel.position.y = this.trophyStar.position.y;
       } else {
         const drop = Math.min(1, this.endingTime * 2.6);
         this.beachBall.position.y = THREE.MathUtils.lerp(3.0, 0.52, drop * drop);
@@ -1565,7 +1748,7 @@ export class RallyArenaScene {
       c.mesh.rotation.set(time * 2.4 + c.ph, time * 1.7, c.ph);
     }
 
-    // 8. Dynamic Camera Motion, Impact Kick & Crisp FOV Punch!
+    // 8. Dynamic Camera Motion, Impact Kick & Crisp FOV Punch
     const targetFov = this.baseFov + this.fovPunch;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 12));
