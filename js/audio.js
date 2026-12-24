@@ -281,6 +281,11 @@ export class RallyAudio {
     const inPhase2 = beat >= t.phase2Beat;
     const inPhase3 = beat >= t.phase3Beat;
 
+    // 0. Crisp Studio Wood-Block Count-In on Beats 0 & 1 so players lock straight into the exact BPM!
+    if (!isOffbeat && beat < 2) {
+      this._playWoodTick(time, beat === 0 ? 780 : 1040, 0.24);
+    }
+
     // 1. Punchy 70s Disco-Funk Four-on-the-Floor Kick
     if (!isOffbeat) {
       this._playKick(time, barBeat === 0 ? 0.36 : 0.28);
@@ -302,28 +307,34 @@ export class RallyAudio {
       this._playSlapBass(time, midiToFreq(root - 12 + bNote), spb * 0.44, isOffbeat ? 0.18 : 0.26);
     }
 
-    // 5. Lush Warm Rhodes Chords + Syncopated Wah-Guitar Offbeat Chops!
+    // 5. Lush Detuned Warm Rhodes Chords + Syncopated Wah-Guitar Offbeat Chops!
     if ((!isOffbeat && barBeat === 0) || (isOffbeat && barBeat === 2)) {
       chord.forEach((semi, idx) => {
-        this._playRhodes(time + idx * 0.008, midiToFreq(root + semi), spb * 0.95, 0.062 + this.comboHeat * 0.018);
+        this._playRhodes(time + idx * 0.008, midiToFreq(root + semi), spb * 0.98, 0.052 + this.comboHeat * 0.016);
       });
     }
     if (isOffbeat && (barBeat === 1 || barBeat === 3)) {
-      this._playFunkGuitarChop(time, midiToFreq(root + chord[2]), spb * 0.22, inPhase2 ? 0.07 : 0.048);
+      this._playFunkGuitarChop(time, midiToFreq(root + chord[2]), spb * 0.22, inPhase2 ? 0.072 : 0.05);
     }
 
-    // 6. Catchy Bright Tokyo City-Pop Lead Melody Hook! (Starts on bar 1, lifts up in Phase 2/3!)
+    // 6. Catchy Bright Tokyo City-Pop Twin-Osc Lead Melody Hook!
     const hookSemi = LEAD_HOOK[stepIdx % LEAD_HOOK.length];
     if (hookSemi !== null && beat >= 2) {
       const lift = inPhase3 ? 12 : 0;
-      const vol = 0.068 + (inPhase2 ? 0.016 : 0) + this.comboHeat * 0.02;
-      this._playSynthLead(time, midiToFreq(root + hookSemi + lift), spb * 0.42, vol);
+      const vol = 0.056 + (inPhase2 ? 0.014 : 0) + this.comboHeat * 0.018;
+      this._playSynthLead(time, midiToFreq(root + hookSemi + lift), spb * 0.44, vol);
     }
 
-    // 7. Joyful Funk Brass Accent Stabs in Phase 2 & 3!
+    // 7. FEVER Sparkling Bell Arpeggio when Rally Streak >= 5!
+    if (this.comboHeat >= 0.48 && beat >= 4) {
+      const arpSemi = chord[stepIdx % chord.length] + 24;
+      this._playRhodes(time, midiToFreq(root + arpSemi), spb * 0.26, 0.032 * this.comboHeat);
+    }
+
+    // 8. Joyful Funk Brass Accent Stabs in Phase 2 & 3!
     if ((inPhase3 && !isOffbeat && barBeat === 0) || (inPhase2 && isOffbeat && barBeat === 3)) {
       [0, 4, 7].forEach((semi) => {
-        this._playBrassStab(time, midiToFreq(root + 12 + chord[0] + semi), spb * 0.40, 0.048, this.musicBus);
+        this._playBrassStab(time, midiToFreq(root + 12 + chord[0] + semi), spb * 0.40, 0.050, this.musicBus);
       });
     }
   }
@@ -403,19 +414,43 @@ export class RallyAudio {
     osc.stop(time + dur + 0.03);
   }
 
-  _playRhodes(time, freq, dur, vol) {
+  _playWoodTick(time, freq, vol) {
     const ctx = this.ctx;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, time);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.72, time + 0.032);
     g.gain.setValueAtTime(0.0001, time);
-    g.gain.linearRampToValueAtTime(vol, time + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0008, time + dur);
+    g.gain.linearRampToValueAtTime(vol, time + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
     osc.connect(g);
-    g.connect(this.musicBus);
+    g.connect(this.sfxBus);
     osc.start(time);
-    osc.stop(time + dur + 0.03);
+    osc.stop(time + 0.052);
+  }
+
+  playSelectClick() {
+    this.ensureContext();
+    this._playWoodTick(this.ctx.currentTime, 1180, 0.16);
+  }
+
+  _playRhodes(time, freq, dur, vol) {
+    const ctx = this.ctx;
+    // Lush warm twin-oscillator chorus Rhodes Electric Piano!
+    [1.0, 1.003].forEach((det) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * det, time);
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(vol * 0.62, time + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008, time + dur);
+      osc.connect(g);
+      g.connect(this.musicBus);
+      osc.start(time);
+      osc.stop(time + dur + 0.03);
+    });
   }
 
   _playFunkGuitarChop(time, freq, dur, vol) {
@@ -441,22 +476,24 @@ export class RallyAudio {
 
   _playSynthLead(time, freq, dur, vol) {
     const ctx = this.ctx;
-    const osc = ctx.createOscillator();
-    const flt = ctx.createBiquadFilter();
-    const g = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, time);
-    flt.type = 'lowpass';
-    flt.frequency.setValueAtTime(3600, time);
-    flt.frequency.exponentialRampToValueAtTime(1400, time + dur);
-    g.gain.setValueAtTime(0.0001, time);
-    g.gain.linearRampToValueAtTime(vol, time + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0008, time + dur);
-    osc.connect(flt);
-    flt.connect(g);
-    g.connect(this.musicBus);
-    osc.start(time);
-    osc.stop(time + dur + 0.025);
+    [1.0, 1.004].forEach((det) => {
+      const osc = ctx.createOscillator();
+      const flt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq * det, time);
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(3800, time);
+      flt.frequency.exponentialRampToValueAtTime(1450, time + dur);
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(vol * 0.62, time + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, time + dur);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.musicBus);
+      osc.start(time);
+      osc.stop(time + dur + 0.025);
+    });
   }
 
   _playBrassStab(time, freq, dur, vol, bus = null) {
