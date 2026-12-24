@@ -66,14 +66,17 @@
       <div id="ready-dock">
         <div id="track-pills" role="tablist" aria-label="Select Championship Match">
           <button class="track-pill active" data-track="0" type="button">
+            <span class="tp-medal" data-medal="0"></span>
             <span class="tp-name">CLUB</span>
             <span class="tp-bpm">116 BPM</span>
           </button>
           <button class="track-pill" data-track="1" type="button">
+            <span class="tp-medal" data-medal="1"></span>
             <span class="tp-name">SPIN</span>
             <span class="tp-bpm">124 BPM</span>
           </button>
           <button class="track-pill" data-track="2" type="button">
+            <span class="tp-medal" data-medal="2"></span>
             <span class="tp-name">FINAL</span>
             <span class="tp-bpm">132 BPM</span>
           </button>
@@ -107,7 +110,10 @@
       <div id="reveal-head">
         <div id="reveal-rank">S</div>
         <div id="reveal-titles">
-          <div id="reveal-heading">CHAMPION SMASH!</div>
+          <div id="reveal-heading-row">
+            <div id="reveal-heading">CHAMPION SMASH!</div>
+            <span id="reveal-best-badge" class="hidden">NEW BEST!</span>
+          </div>
           <div id="reveal-sub">CLUB RALLY · 116 BPM</div>
         </div>
       </div>
