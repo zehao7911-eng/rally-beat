@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a120f" />
+  <title>RALLY BEAT · 3D Retro Ping-Pong Rhythm</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="state-ready">
+  <main id="portrait-stage" aria-label="Rally Beat 3D Ping-Pong Arena">
+    <canvas id="webgl-canvas"></canvas>
+    <canvas id="fx-canvas"></canvas>
+
+    <!-- TOP MATCH HUD -->
+    <header id="hud-top">
+      <div id="hud-left">
+        <div id="hud-score">0</div>
+        <div id="hud-set">SET I · WARMUP</div>
+      </div>
+
+      <div id="hud-progress-wrap" aria-label="Match Progress">
+        <div id="hud-rally-pts">0-0</div>
+        <div id="hud-bar-track"><div id="hud-bar-fill"></div></div>
+        <div id="hud-goal">MATCH</div>
+      </div>
+
+      <button id="btn-sound" type="button" aria-label="Toggle Sound" title="Toggle Sound">
+        <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-sound-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+    </header>
+
+    <!-- RALLY STREAK BADGE -->
+    <div id="hud-streak" aria-live="polite">
+      <span id="streak-num">0</span>
+      <span id="streak-lbl">RALLY</span>
+      <span id="streak-mult">x1</span>
+    </div>
+
+    <!-- COLOR-CODED SHOT CUE BANNER -->
+    <div id="cue-banner" role="status" aria-live="polite">
+      <span id="cue-icon">⚡</span>
+      <span id="cue-text">TAP · SMASH!</span>
+    </div>
+
+    <!-- JUDGMENT POPUP -->
+    <div id="judge-pop" aria-live="polite">PERFECT SMASH!</div>
+
+    <!-- SET ESCALATION TOAST -->
+    <div id="phase-toast" aria-live="polite">SET II · FIREBALL DUEL!</div>
+
+    <!-- OPEN-AND-PLAY READY OVERLAY (Live 3D Ping-Pong warm-up rally visible!) -->
+    <section id="ready-ui" aria-label="Start Rally Beat">
+      <div id="ready-title-wrap">
+        <div class="eyebrow">CLUB RALLY · 1978</div>
+        <h1 class="game-title">RALLY BEAT</h1>
+        <p class="game-sub">Listen to POCK · TINK · SMACK! Tap to Smash · Swipe Curve Spins</p>
+      </div>
+
+      <div id="ready-dock">
+        <div id="track-pills" role="tablist" aria-label="Select Championship Match">
+          <button class="track-pill active" data-track="0" type="button">
+            <span class="tp-name">CLUB</span>
+            <span class="tp-bpm">116 BPM</span>
+          </button>
+          <button class="track-pill" data-track="1" type="button">
+            <span class="tp-name">SPIN</span>
+            <span class="tp-bpm">124 BPM</span>
+          </button>
+          <button class="track-pill" data-track="2" type="button">
+            <span class="tp-name">FINAL</span>
+            <span class="tp-bpm">132 BPM</span>
+          </button>
+        </div>
+
+        <button id="btn-start" type="button">
+          <span class="btn-dot"></span>
+          <span>SERVE TO START</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- CRISP TWO-ACTION ERGONOMIC MOBILE PADDLE CONTROLS -->
+    <nav id="paddle-bar" aria-label="Table Tennis Controls">
+      <button id="pad-smash" class="paddle-pad" type="button">
+        <span class="pad-fill"></span>
+        <span class="pad-icon">⚡</span>
+        <span class="pad-kicker">TAP</span>
+        <span class="pad-label">SMASH / SPIKE</span>
+      </button>
+      <button id="pad-curve" class="paddle-pad" type="button">
+        <span class="pad-fill"></span>
+        <span class="pad-icon">⇄</span>
+        <span class="pad-kicker">SWIPE</span>
+        <span class="pad-label">CURVE SPIN</span>
+      </button>
+    </nav>
+
+    <!-- MATCH RESULT CARD (Bottom-pinned so Golden Championship Trophy & Scoreboard shine!) -->
+    <section id="reveal-card" aria-label="Match Result">
+      <div id="reveal-head">
+        <div id="reveal-rank">S</div>
+        <div id="reveal-titles">
+          <div id="reveal-heading">CHAMPION SMASH!</div>
+          <div id="reveal-sub">CLUB RALLY · 116 BPM</div>
+        </div>
+      </div>
+
+      <div id="reveal-stats">
+        <div class="stat-cell">
+          <span class="stat-lbl">SCORE</span>
+          <span id="stat-score" class="stat-val">0</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-lbl">RALLIES</span>
+          <span id="stat-hits" class="stat-val">0/0</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-lbl">BEST STREAK</span>
+          <span id="stat-streak" class="stat-val">0</span>
+        </div>
+      </div>
+
+      <div id="reveal-actions">
+        <button id="btn-replay" class="action-btn primary" type="button">PLAY AGAIN</button>
+        <button id="btn-next" class="action-btn secondary" type="button">NEXT MATCH</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
