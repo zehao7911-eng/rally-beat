@@ -15,95 +15,105 @@ function createNoise(seed = 1978) {
   };
 }
 
-// 1. Silky Matte-Satin Tournament Table-Tennis Surface (ZERO streaks! Ultra-crisp championship lines!)
+// 1. Museum-Grade Satin Emerald-Teal Championship Table Surface + Subtle Gold Corner Crests
 function createTableTopTextures() {
   const w = 1024;
   const h = 1600;
   const c = makeCanvas(w, h);
   const ctx = c.getContext('2d');
 
-  // Rich sunlit tournament emerald-teal lacquer gradient
-  const g = ctx.createRadialGradient(w * 0.5, h * 0.48, 60, w * 0.5, h * 0.5, h * 0.68);
-  g.addColorStop(0, '#14826d');
-  g.addColorStop(0.55, '#0e6a59');
-  g.addColorStop(1, '#084c40');
+  // Rich sunlit tournament emerald-teal satin lacquer gradient
+  const g = ctx.createRadialGradient(w * 0.5, h * 0.48, 50, w * 0.5, h * 0.5, h * 0.68);
+  g.addColorStop(0, '#168a74');
+  g.addColorStop(0.55, '#0f6e5c');
+  g.addColorStop(1, '#084e42');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle soft overhead pendant pool sheen in center
-  const pool = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, w * 0.52);
-  pool.addColorStop(0, 'rgba(255, 250, 224, 0.10)');
+  // Soft warm sunlit sheen pool across center court
+  const pool = ctx.createRadialGradient(w * 0.46, h * 0.46, 20, w * 0.5, h * 0.5, w * 0.56);
+  pool.addColorStop(0, 'rgba(255, 250, 224, 0.11)');
   pool.addColorStop(1, 'rgba(255, 250, 224, 0)');
   ctx.fillStyle = pool;
   ctx.fillRect(0, 0, w, h);
 
-  // Ultra-fine matte micro-stipple (no vertical streaks!)
+  // Ultra-fine matte anti-glare micro-stipple (zero vertical streaks!)
   const rng = createNoise(1978);
-  for (let i = 0; i < 3200; i++) {
+  for (let i = 0; i < 3600; i++) {
     const x = rng() * w;
     const y = rng() * h;
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(255, 252, 240, 0.020)' : 'rgba(4, 24, 20, 0.024)';
-    ctx.fillRect(x, y, 3, 3);
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255, 252, 240, 0.019)' : 'rgba(4, 24, 20, 0.022)';
+    ctx.fillRect(x, y, 2.5, 2.5);
   }
 
-  // Subtle recessed dark gold hairline inner framing
-  ctx.strokeStyle = 'rgba(246, 214, 134, 0.22)';
+  // Delicate brushed-gold vintage pinstripe framing inside perimeter
+  ctx.strokeStyle = 'rgba(248, 218, 138, 0.28)';
   ctx.lineWidth = 4;
   ctx.strokeRect(48, 48, w - 96, h - 96);
 
+  // Small vintage gold corner diamond ornaments
+  ctx.fillStyle = 'rgba(248, 218, 138, 0.36)';
+  [[66, 66], [w - 66, 66], [66, h - 66], [w - 66, h - 66]].forEach(([dx, dy]) => {
+    ctx.save();
+    ctx.translate(dx, dy);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillRect(-8, -8, 16, 16);
+    ctx.restore();
+  });
+
   // Razor-sharp Official Tournament Ivory Perimeter Lines
-  ctx.strokeStyle = '#fdfaf0';
+  ctx.strokeStyle = '#fdfbf2';
   ctx.lineWidth = 22;
   ctx.strokeRect(24, 24, w - 48, h - 48);
 
   // Crisp Center Doubles Service Line
-  ctx.fillStyle = 'rgba(253, 250, 240, 0.90)';
+  ctx.fillStyle = 'rgba(253, 251, 242, 0.92)';
   ctx.fillRect(w * 0.5 - 5, 24, 10, h - 48);
 
-  // Subtle center net contact shadow band
-  const netGrad = ctx.createLinearGradient(0, h * 0.5 - 26, 0, h * 0.5 + 26);
-  netGrad.addColorStop(0, 'rgba(4, 22, 18, 0)');
-  netGrad.addColorStop(0.5, 'rgba(4, 22, 18, 0.34)');
-  netGrad.addColorStop(1, 'rgba(4, 22, 18, 0)');
+  // Realistic soft contact shadow underneath the braided center net
+  const netGrad = ctx.createLinearGradient(0, h * 0.5 - 30, 0, h * 0.5 + 30);
+  netGrad.addColorStop(0, 'rgba(4, 24, 20, 0)');
+  netGrad.addColorStop(0.5, 'rgba(4, 24, 20, 0.38)');
+  netGrad.addColorStop(1, 'rgba(4, 24, 20, 0)');
   ctx.fillStyle = netGrad;
-  ctx.fillRect(24, h * 0.5 - 26, w - 48, 52);
+  ctx.fillRect(24, h * 0.5 - 30, w - 48, 60);
 
   // Tasteful vintage athletic club watermark typography
   ctx.save();
-  ctx.fillStyle = 'rgba(252, 242, 214, 0.16)';
+  ctx.fillStyle = 'rgba(252, 244, 218, 0.17)';
   ctx.font = 'bold 34px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('TOKYO CLUB · 1978', w * 0.5, h * 0.89);
-  ctx.fillText('CHAMPIONSHIP COURT', w * 0.5, h * 0.13);
+  ctx.fillText('TOKYO CLUB · 1978', w * 0.5, h * 0.895);
+  ctx.fillText('CHAMPIONSHIP COURT', w * 0.5, h * 0.125);
   ctx.restore();
 
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
 
-  // Matching satin roughness map (white lines slightly glossier, subtle wear in play zones)
+  // Satin roughness map
   const rc = makeCanvas(512, 512);
   const rctx = rc.getContext('2d');
-  rctx.fillStyle = '#5c5c5c';
+  rctx.fillStyle = '#5a5a5a';
   rctx.fillRect(0, 0, 512, 512);
-  rctx.strokeStyle = '#383838';
+  rctx.strokeStyle = '#363636';
   rctx.lineWidth = 12;
   rctx.strokeRect(12, 12, 488, 488);
-  rctx.fillStyle = '#484848';
+  rctx.fillStyle = '#444444';
   rctx.fillRect(253, 12, 6, 488);
   const rough = new THREE.CanvasTexture(rc);
 
   return { map, rough };
 }
 
-// 2. Sunlit Honey-Maple Gymnasium Hardwood Floor with Painted Vintage Athletic Court Lines!
+// 2. Sunlit Honey-Maple Gymnasium Hardwood Floor
 function createParquetTextures() {
   const size = 512;
   const diff = makeCanvas(size, size);
   const ctx = diff.getContext('2d');
   const rng = createNoise(4211);
 
-  ctx.fillStyle = '#d49a58';
+  ctx.fillStyle = '#d69c5a';
   ctx.fillRect(0, 0, size, size);
 
   const strips = 16;
@@ -113,13 +123,12 @@ function createParquetTextures() {
     while (y < size) {
       const len = 96 + rng() * 110;
       const shade = 0.88 + rng() * 0.22;
-      const r = Math.min(255, Math.floor(210 * shade));
-      const g = Math.min(255, Math.floor(148 * shade));
-      const b = Math.min(255, Math.floor(84 * shade));
+      const r = Math.min(255, Math.floor(212 * shade));
+      const g = Math.min(255, Math.floor(150 * shade));
+      const b = Math.min(255, Math.floor(86 * shade));
       ctx.fillStyle = `rgb(${r},${g},${b})`;
       ctx.fillRect(i * sw, y, sw, len);
 
-      // Subtle warm wood grain streak inside each maple plank
       ctx.fillStyle = 'rgba(130, 74, 28, 0.11)';
       ctx.fillRect(i * sw + rng() * (sw - 4), y, 3, len);
 
@@ -139,7 +148,7 @@ function createParquetTextures() {
   return map;
 }
 
-// 3. Warm Honey-Cedar Vertical Acoustic Gym Wall Slats!
+// 3. Warm Honey-Cedar Vertical Acoustic Gym Wall Slats
 function createWoodSlatsTexture() {
   const c = makeCanvas(512, 256);
   const ctx = c.getContext('2d');
@@ -153,7 +162,6 @@ function createWoodSlatsTexture() {
     const shade = 0.88 + rng() * 0.22;
     ctx.fillStyle = `rgb(${Math.floor(194 * shade)}, ${Math.floor(124 * shade)}, ${Math.floor(66 * shade)})`;
     ctx.fillRect(i * w + 2, 0, w - 4, 256);
-    // Highlight left edge of slat
     ctx.fillStyle = 'rgba(255, 232, 186, 0.16)';
     ctx.fillRect(i * w + 2, 0, 2.5, 256);
   }
@@ -165,7 +173,7 @@ function createWoodSlatsTexture() {
   return tex;
 }
 
-// 4. Glowing Golden-Hour Coastal Sunset Sky & Sunlit Clerestory Window Mullions!
+// 4. Glowing Golden-Hour Coastal Sunset Sky & Sunlit Clerestory Window Mullions
 function createSunWindowTexture() {
   const c = makeCanvas(256, 384);
   const ctx = c.getContext('2d');
@@ -177,14 +185,12 @@ function createSunWindowTexture() {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 384);
 
-  // Soft sunlit coastal clouds
   ctx.fillStyle = 'rgba(255, 250, 232, 0.45)';
   ctx.beginPath();
   ctx.ellipse(76, 175, 68, 22, 0, 0, Math.PI * 2);
   ctx.ellipse(178, 215, 76, 20, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Warm glowing sun disc peeking low in the window
   const sun = ctx.createRadialGradient(130, 285, 10, 130, 285, 120);
   sun.addColorStop(0, 'rgba(255, 255, 240, 0.95)');
   sun.addColorStop(0.4, 'rgba(255, 226, 146, 0.55)');
@@ -192,7 +198,6 @@ function createSunWindowTexture() {
   ctx.fillStyle = sun;
   ctx.fillRect(0, 0, 256, 384);
 
-  // Crisp Vintage Timber Window Mullions (2x3 panes)
   ctx.fillStyle = '#5e341a';
   ctx.fillRect(122, 0, 12, 384);
   ctx.fillRect(0, 122, 256, 12);
@@ -203,24 +208,20 @@ function createSunWindowTexture() {
   return tex;
 }
 
-// 5. Retro 1978 Tokyo Table-Tennis Club Graphic Art Posters!
+// 5. Retro 1978 Tokyo Table-Tennis Club Graphic Art Posters
 function createClubPosterTexture(variant = 0) {
   const c = makeCanvas(256, 340);
   const ctx = c.getContext('2d');
-
-  // Warm vintage paper cream stock
   ctx.fillStyle = '#fbf2dc';
   ctx.fillRect(0, 0, 256, 340);
 
   if (variant === 0) {
-    // Rising Sun & Emerald Court Retro Olympic Poster
     ctx.fillStyle = '#0e6a59';
     ctx.fillRect(16, 16, 224, 210);
     ctx.fillStyle = '#d92c34';
     ctx.beginPath();
     ctx.arc(128, 124, 62, 0, Math.PI * 2);
     ctx.fill();
-    // Stylized white ping-pong arc + ball
     ctx.strokeStyle = '#fff9ea';
     ctx.lineWidth = 7;
     ctx.beginPath();
@@ -242,7 +243,6 @@ function createClubPosterTexture(variant = 0) {
     ctx.fillStyle = '#0e6a59';
     ctx.fillRect(46, 308, 164, 6);
   } else {
-    // Cobalt & Gold Crossed-Paddles Athletic Club Poster
     ctx.fillStyle = '#184e8c';
     ctx.fillRect(16, 16, 224, 210);
     ctx.fillStyle = '#f2bf48';
@@ -253,7 +253,6 @@ function createClubPosterTexture(variant = 0) {
     ctx.closePath();
     ctx.fill();
 
-    // Stylized silhouette paddles
     ctx.fillStyle = '#d92c34';
     ctx.beginPath();
     ctx.arc(105, 118, 42, 0, Math.PI * 2);
@@ -279,30 +278,28 @@ function createClubPosterTexture(variant = 0) {
   return tex;
 }
 
-// 6. Pro Micro-Pimpled Championship Rubber Sheet + Tactile Bump Map!
+// 6. Pro Micro-Pimpled Championship Rubber Sheet + Tactile Bump Map + 5-Ply Wood Edge
 function createPaddleRubberTexture(baseHex, deepHex, badgeHex, label) {
   const size = 256;
   const c = makeCanvas(size, size);
   const ctx = c.getContext('2d');
 
-  // Subtle radial shading so rubber feels plush & taut rather than flat plastic
   const g = ctx.createRadialGradient(size * 0.45, size * 0.36, 12, size * 0.5, size * 0.5, size * 0.62);
   g.addColorStop(0, baseHex);
   g.addColorStop(1, deepHex);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
 
-  // Fine hexagonal-offset micro-pimples
   for (let row = 0; row < 32; row++) {
     const y = 6 + row * 8;
     const off = (row % 2) * 4;
     for (let col = 0; col < 32; col++) {
       const x = 4 + col * 8 + off;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
       ctx.beginPath();
       ctx.arc(x, y, 1.8, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.10)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.11)';
       ctx.beginPath();
       ctx.arc(x + 0.8, y + 1.0, 1.5, 0, Math.PI * 2);
       ctx.fill();
@@ -354,6 +351,47 @@ function createRubberBumpTexture() {
   return tex;
 }
 
+// Authentic 5-Ply Laminated Wood Core Rim Texture (cream maple + dark walnut core stripes!)
+function createPlywoodEdgeTexture() {
+  const c = makeCanvas(64, 64);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f0cc96';
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = '#7a4522';
+  ctx.fillRect(0, 12, 64, 8);
+  ctx.fillRect(0, 44, 64, 8);
+  ctx.fillStyle = '#ffe5b8';
+  ctx.fillRect(0, 26, 64, 12);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Knitted Terry-Cloth Athletic Sweatband Texture with Crisp Varsity Red & Navy Stripes!
+function createSweatbandTexture() {
+  const c = makeCanvas(256, 128);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff9ee';
+  ctx.fillRect(0, 0, 256, 128);
+  // Subtle terry rib knit lines
+  ctx.fillStyle = 'rgba(180, 165, 142, 0.18)';
+  for (let x = 0; x < 256; x += 6) {
+    ctx.fillRect(x, 0, 2, 128);
+  }
+  // Twin iconic 70s varsity stripes around tube circumference!
+  ctx.fillStyle = '#d82230';
+  ctx.fillRect(0, 22, 256, 22);
+  ctx.fillStyle = '#184e8c';
+  ctx.fillRect(0, 84, 256, 16);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 // 7. Laminated Maple / Walnut / Cream Racing-Stripe Flared Handle Grip
 function createHandleWoodTexture() {
   const c = makeCanvas(128, 256);
@@ -380,7 +418,7 @@ function createNetTexture() {
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, w, h);
 
-  ctx.strokeStyle = 'rgba(250, 248, 240, 0.84)';
+  ctx.strokeStyle = 'rgba(250, 248, 240, 0.86)';
   ctx.lineWidth = 2.4;
   for (let x = 0; x <= w; x += 14) {
     ctx.beginPath();
@@ -395,7 +433,6 @@ function createNetTexture() {
     ctx.stroke();
   }
 
-  // Thick double-stitched tournament white cotton top tape
   ctx.fillStyle = '#fffef8';
   ctx.fillRect(0, 0, w, 22);
   ctx.fillStyle = '#d4222c';
@@ -406,26 +443,44 @@ function createNetTexture() {
   return tex;
 }
 
-// 9. Live Dynamic 3D Vintage Brass & Ivory Flip-Card Scoreboard
+// 9. Cute Crowd Cheer Fan Sign Texture ("GO!" / "★78")
+function createCheerSignTexture(text = 'GO!', bg = '#ffe066', fg = '#a81822') {
+  const c = makeCanvas(128, 84);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 128, 84);
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 120, 76);
+  ctx.fillStyle = fg;
+  ctx.font = '900 40px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 64, 44);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 10. Live Dynamic 3D Vintage Brass & Ivory Flip-Card Scoreboard (with FEVER gold header!)
 export function createScoreboardCanvas() {
   const c = makeCanvas(512, 220);
   const ctx = c.getContext('2d');
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
 
-  const draw = (playerPts, rivalPts, statusText = 'CLUB RALLY · 1978') => {
-    // Rich dark navy-charcoal vintage enamel board face
+  const draw = (playerPts, rivalPts, statusText = 'TOKYO CLUB · 1978', fever = false) => {
     ctx.fillStyle = '#18242b';
     ctx.fillRect(0, 0, 512, 220);
-    ctx.strokeStyle = '#f2c966';
+    ctx.strokeStyle = fever ? '#fff08a' : '#f2c966';
     ctx.lineWidth = 10;
     ctx.strokeRect(8, 8, 496, 204);
 
-    // Top vintage crimson banner bar
-    ctx.fillStyle = '#b8202c';
+    // Top vintage banner bar (flashes gold in FEVER!)
+    ctx.fillStyle = fever ? '#d98a14' : '#b8202c';
     ctx.fillRect(20, 20, 472, 38);
-    ctx.fillStyle = '#fff7e0';
-    ctx.font = 'bold 20px Georgia, serif';
+    ctx.fillStyle = fever ? '#1c1206' : '#fff7e0';
+    ctx.font = '900 20px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(statusText, 256, 39);
@@ -439,7 +494,7 @@ export function createScoreboardCanvas() {
     ctx.font = '900 80px Georgia, serif';
     ctx.fillText(String(playerPts).padStart(2, '0'), 126, 136);
 
-    // Brass hinge dots at top of flip cards
+    // Brass hinge rings
     ctx.fillStyle = '#d6a43e';
     [76, 176, 336, 436].forEach((hx) => {
       ctx.beginPath();
@@ -447,7 +502,6 @@ export function createScoreboardCanvas() {
       ctx.fill();
     });
 
-    // Center dash
     ctx.fillStyle = '#f5cf72';
     ctx.font = 'bold 34px Georgia, serif';
     ctx.fillText('—', 256, 134);
@@ -464,7 +518,7 @@ export function createScoreboardCanvas() {
     tex.needsUpdate = true;
   };
 
-  draw(0, 0, 'TOKYO CLUB · 1978');
+  draw(0, 0, 'TOKYO CLUB · 1978', false);
   return { tex, draw };
 }
 
@@ -483,7 +537,6 @@ function createSparkTexture() {
   return tex;
 }
 
-// Sunlit Bright Golden-Hour Athletic Pavilion PMREM Environment (Rich specular highlights on gold, chrome, rubber & table!)
 function createArenaEnvMap(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const s = new THREE.Scene();
@@ -539,8 +592,12 @@ export function createRallyTextures(renderer) {
     rubberRed: createPaddleRubberTexture('#e62b36', '#a8121c', '#6e0d15', 'RALLY PRO'),
     rubberBlue: createPaddleRubberTexture('#2268c4', '#123e7d', '#0b254d', 'ACE · 78'),
     rubberBump: createRubberBumpTexture(),
+    plywoodEdge: createPlywoodEdgeTexture(),
+    sweatbandTex: createSweatbandTexture(),
     handleWood: createHandleWoodTexture(),
     net: createNetTexture(),
+    signGo: createCheerSignTexture('GO!', '#ffe268', '#b81c26'),
+    signAce: createCheerSignTexture('★78', '#fff8e8', '#145294'),
     scoreboard: createScoreboardCanvas(),
     spark: createSparkTexture(),
     envMap: createArenaEnvMap(renderer),
