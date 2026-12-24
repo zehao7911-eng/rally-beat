@@ -57,7 +57,7 @@ export class RallyPostFX {
     this.brightMat = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: null },
-        uThreshold: { value: this.useHDR ? 1.18 : 0.88 },
+        uThreshold: { value: this.useHDR ? 1.28 : 0.94 },
       },
       vertexShader: `
         varying vec2 vUv;
@@ -107,13 +107,13 @@ export class RallyPostFX {
       depthWrite: false,
     });
 
-    // Golden-Hour Retro 1978 Club Cinema ACES Filmic Grade!
+    // Sunlit 1978 Tokyo Summer Film Stock ACES Filmic Grade (Crisp, Vibrant, Bright, Never Muddy!)
     this.compMat = new THREE.ShaderMaterial({
       uniforms: {
         tScene: { value: this.sceneRT.texture },
         tBloom: { value: this.bloomA.texture },
-        uBloomStrength: { value: this.useHDR ? 0.38 : 0.24 },
-        uExposure: { value: 1.05 },
+        uBloomStrength: { value: this.useHDR ? 0.26 : 0.16 },
+        uExposure: { value: 1.03 },
         uFever: { value: 0.0 },
       },
       vertexShader: `
@@ -146,19 +146,22 @@ export class RallyPostFX {
           col = aces(col);
           col = pow(col, vec3(1.0 / 2.2));
 
-          // Warm golden-hour film stock richness
-          col.r *= 1.04;
-          col.g *= 1.01;
-          col.b *= 0.96;
+          // Subtle Kodak Gold sunlit warmth + clean vibrant saturation lift
+          float luma = dot(col, vec3(0.299, 0.587, 0.114));
+          col = mix(vec3(luma), col, 1.12);
+          col.r *= 1.025;
+          col.g *= 1.008;
+          col.b *= 0.985;
 
+          // Gentle sunlit air vignette (NEVER dark murky black corners!)
           vec2 d = vUv - 0.5;
           float dist = dot(d, d);
-          float vig = smoothstep(0.76, 0.16, dist);
-          col *= mix(0.70, 1.03, vig);
+          float vig = smoothstep(0.84, 0.16, dist);
+          col *= mix(0.84, 1.02, vig);
 
           if (uFever > 0.01) {
-            float edge = smoothstep(0.20, 0.64, dist);
-            col = mix(col, vec3(1.0, 0.78, 0.36), edge * uFever * 0.24);
+            float edge = smoothstep(0.22, 0.66, dist);
+            col = mix(col, vec3(1.0, 0.84, 0.44), edge * uFever * 0.24);
           }
 
           gl_FragColor = vec4(col, 1.0);
@@ -207,7 +210,7 @@ export class RallyPostFX {
       r.render(this.blurScene, this.orthoCam);
     }
 
-    this.compMat.uniforms.uBloomStrength.value = reduced ? 0.0 : (this.useHDR ? 0.38 : 0.24);
+    this.compMat.uniforms.uBloomStrength.value = reduced ? 0.0 : (this.useHDR ? 0.26 : 0.16);
     this.compMat.uniforms.uFever.value = fever;
 
     r.setRenderTarget(null);
