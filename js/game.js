@@ -27,7 +27,6 @@ const streakMultEl = document.getElementById('streak-mult');
 const cueBannerEl = document.getElementById('cue-banner');
 const cueIconEl = document.getElementById('cue-icon');
 const cueTextEl = document.getElementById('cue-text');
-const judgePopEl = document.getElementById('judge-pop');
 const phaseToastEl = document.getElementById('phase-toast');
 
 const trackPillEls = Array.from(document.querySelectorAll('.track-pill'));
@@ -84,13 +83,14 @@ function handleResize() {
   fxCanvas.width = Math.floor(stageW * dpr);
   fxCanvas.height = Math.floor(stageH * dpr);
   fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  arena.ballTrail.length = 0;
 }
 
 window.addEventListener('resize', handleResize);
 handleResize();
 
 // =========================================================================
-// RALLY MATCH STATE & TIMING ENGINE
+// RALLY MATCH STATE & ZERO-LATENCY TIMING ENGINE
 // =========================================================================
 let state = 'ready'; // 'ready' | 'play' | 'reveal'
 let trackIndex = 0;
@@ -104,23 +104,22 @@ let perfectHits = 0;
 let misses = 0;
 let currentPhase = 1;
 let lastWholeBeat = -1;
-let judgeTimer = 0;
 let toastTimer = 0;
 let streakPopTimer = 0;
 let hitstopTimer = 0;
 let flashAlpha = 0;
-let flashColor = '255, 240, 180';
+let flashColor = '255, 244, 192';
 let prevReturn = null;
 
-// Pointer Swipe & 2D FX
+// Pointer Swipe & 2D Retina FX
 let pointerDown = false;
 let pointerStartX = 0;
 let pointerStartY = 0;
-let swipeConsumed = false;
+let actionConsumed = false;
 const slashPoints = [];
 const burstRings = [];
 const fxSparks = [];
-const floatingPts = [];
+const floatingJudges = [];
 
 function setBodyState(next) {
   state = next;
@@ -135,16 +134,10 @@ function selectTrack(idx) {
   });
 }
 
-function showJudge(text, kind) {
-  judgePopEl.textContent = text;
-  judgePopEl.className = `show ${kind}`;
-  judgeTimer = 0.58;
-}
-
 function showPhaseToast(text) {
   phaseToastEl.textContent = text;
   phaseToastEl.classList.add('show');
-  toastTimer = 1.6;
+  toastTimer = 1.45;
 }
 
 function triggerFlash(rgb, alpha) {
@@ -155,7 +148,7 @@ function triggerFlash(rgb, alpha) {
 function updateScoreUI() {
   hudScoreEl.textContent = score.toLocaleString();
   hudRallyPtsEl.textContent = `${hits}-${misses}`;
-  arena.updateScoreboard(hits, misses, currentPhase === 3 ? 'MATCH POINT!' : 'CLUB RALLY · LIVE');
+  arena.updateScoreboard(hits, misses, currentPhase === 3 ? 'MATCH POINT!' : 'TOKYO CLUB · LIVE');
   const mult = Math.min(4, 1 + Math.floor(streak / 4));
   if (streak >= 2) {
     streakNumEl.textContent = String(streak);
@@ -192,12 +185,11 @@ function startMatch(idx = trackIndex) {
   misses = 0;
   currentPhase = 1;
   lastWholeBeat = -1;
-  judgeTimer = 0;
   toastTimer = 0;
   hitstopTimer = 0;
   prevReturn = null;
+  floatingJudges.length = 0;
 
-  judgePopEl.className = '';
   phaseToastEl.classList.remove('show');
   cueBannerEl.className = '';
   hudSetEl.textContent = 'SET I · WARMUP';
@@ -222,64 +214,60 @@ function registerHit(ev, quality, beat) {
   if (isPerfect) perfectHits++;
   streak++;
   if (streak > maxStreak) maxStreak = streak;
-  streakPopTimer = 0.20;
+  streakPopTimer = 0.22;
   hudStreakEl.classList.add('pop');
 
   const mult = Math.min(4, 1 + Math.floor(streak / 4));
-  const basePts = ev.type === 'lob' ? 650 : (ev.type === 'fast' ? 420 : (ev.type === 'curve' ? 360 : 280));
-  const gained = Math.round((isPerfect ? basePts : basePts * 0.68) * mult);
+  const basePts = ev.type === 'lob' ? 700 : (ev.type === 'fast' ? 450 : (ev.type === 'curve' ? 380 : 300));
+  const gained = Math.round((isPerfect ? basePts : basePts * 0.70) * mult);
   score += gained;
   updateScoreUI();
 
   // Compute blazing return trajectory back to the Rival Paddle right on the next serveBeat!
   const nextEv = events[eventIdx + 1];
-  const endBeat = nextEv ? nextEv.serveBeat : beat + 1.5;
+  const endBeat = nextEv ? nextEv.serveBeat : beat + 1.4;
   prevReturn = {
     startBeat: beat,
-    endBeat: Math.max(beat + 0.5, endBeat),
-    startX: (ev.side || 0) * 0.96,
-    targetX: nextEv ? (nextEv.side || 0) * 0.45 : 0,
+    endBeat: Math.max(beat + 0.45, endBeat),
+    startX: (ev.side || 0) * 0.74,
+    targetX: nextEv ? (nextEv.side || 0) * 0.42 : 0,
     type: ev.type,
     bouncedRival: false,
   };
 
   const p = arena.projectToScreen(arena.ballPos);
-  const fxX = THREE.MathUtils.clamp(p.nx * stageW, 60, stageW - 60);
-  const fxY = THREE.MathUtils.clamp(p.ny * stageH, 120, stageH - 120);
+  const fxX = THREE.MathUtils.clamp(p.nx * stageW, 74, stageW - 74);
+  const fxY = THREE.MathUtils.clamp(p.ny * stageH, 160, stageH - 165);
 
   if (ev.type === 'lob') {
-    hitstopTimer = 0.062;
-    triggerFlash('255, 244, 172', 0.24);
-    showJudge('★ METEOR SPIKE! ★', 'perfect');
+    hitstopTimer = 0.064;
+    triggerFlash('255, 246, 178', 0.24);
     addBurstRing(fxX, fxY, '#fff29c');
-    spawn2DSparks(fxX, fxY, 24, '#ffe880');
-    spawnFloatingPts(fxX, fxY - 24, `+${gained} ★`, '#fff29c');
+    spawn2DSparks(fxX, fxY, 26, '#ffe880');
+    spawnFloatingJudge(fxX, fxY - 18, '★ METEOR SPIKE! ★', `+${gained}`, '#fff294', 1.25);
   } else if (ev.type === 'fast') {
-    hitstopTimer = isPerfect ? 0.042 : 0.02;
-    triggerFlash('255, 168, 92', 0.16);
-    showJudge(isPerfect ? '⚡ COUNTER SMASH!' : 'GOOD COUNTER', isPerfect ? 'perfect' : 'good');
+    hitstopTimer = isPerfect ? 0.044 : 0.02;
+    triggerFlash('255, 176, 98', 0.16);
     addBurstRing(fxX, fxY, '#ff9852');
-    spawn2DSparks(fxX, fxY, 18, '#ffae54');
-    spawnFloatingPts(fxX, fxY - 22, `+${gained}`, '#ffcf78');
+    spawn2DSparks(fxX, fxY, 20, '#ffae54');
+    spawnFloatingJudge(fxX, fxY - 16, isPerfect ? '⚡ COUNTER!' : 'GOOD COUNTER', `+${gained}`, '#ffd07a', 1.12);
   } else if (ev.type === 'curve') {
-    hitstopTimer = isPerfect ? 0.034 : 0.015;
-    triggerFlash('126, 232, 255', 0.14);
-    showJudge(isPerfect ? '⇄ TOP-SPIN CURVE!' : 'CLEAN SPIN', isPerfect ? 'perfect' : 'good');
+    hitstopTimer = isPerfect ? 0.036 : 0.016;
+    triggerFlash('126, 236, 255', 0.14);
     addBurstRing(fxX, fxY, '#7ceeff');
-    spawn2DSparks(fxX, fxY, 16, '#8cf2ff');
-    spawnFloatingPts(fxX, fxY - 22, `+${gained}`, '#a8f6ff');
+    spawn2DSparks(fxX, fxY, 18, '#8cf2ff');
+    spawnFloatingJudge(fxX, fxY - 16, isPerfect ? '⇄ TOP-SPIN!' : 'CLEAN SPIN', `+${gained}`, '#9ef6ff', 1.1);
   } else {
     if (isPerfect) {
       hitstopTimer = 0.032;
-      triggerFlash('255, 242, 198', 0.12);
+      triggerFlash('255, 244, 202', 0.12);
     }
-    showJudge(isPerfect ? 'PERFECT SMASH!' : 'GOOD RETURN', isPerfect ? 'perfect' : 'good');
     addBurstRing(fxX, fxY, '#ffe47a');
-    spawn2DSparks(fxX, fxY, isPerfect ? 14 : 8, '#ffe278');
-    spawnFloatingPts(fxX, fxY - 20, `+${gained}`, isPerfect ? '#ffe98a' : '#b8f6a8');
+    spawn2DSparks(fxX, fxY, isPerfect ? 16 : 9, '#ffe278');
+    spawnFloatingJudge(fxX, fxY - 14, isPerfect ? 'PERFECT!' : 'GOOD!', `+${gained}`, isPerfect ? '#ffec8a' : '#b2f7a8', isPerfect ? 1.08 : 0.96);
   }
 
-  audio.playPlayerSmash(ev.type, isPerfect);
+  audio.playPlayerSmash(ev.type, isPerfect, streak);
   arena.triggerPlayerSmash(ev, isPerfect);
   advanceEventIdx();
 }
@@ -291,18 +279,16 @@ function registerMiss(ev, msg = 'OUT!') {
   }
   misses++;
   streak = 0;
-  triggerFlash('230, 56, 46', 0.18);
+  triggerFlash('230, 56, 46', 0.16);
   updateScoreUI();
-  showJudge(msg, 'miss');
+  spawnFloatingJudge(stageW * 0.5, stageH * 0.62, msg, '', '#ff867c', 1.05);
   audio.playMiss();
   arena.triggerMiss();
 }
 
 function finishMatch() {
   audio.stopTrack();
-  judgeTimer = 0;
   toastTimer = 0;
-  judgePopEl.className = '';
   phaseToastEl.classList.remove('show');
   hudStreakEl.classList.remove('show', 'pop');
   cueBannerEl.className = '';
@@ -315,7 +301,7 @@ function finishMatch() {
   const acc = hits / total;
   const victory = acc >= 0.50;
   let rank = 'C';
-  if (acc >= 0.90 && perfectHits >= Math.floor(total * 0.55)) rank = 'S';
+  if (acc >= 0.90 && perfectHits >= Math.floor(total * 0.52)) rank = 'S';
   else if (acc >= 0.72) rank = 'A';
   else if (victory) rank = 'B';
 
@@ -335,14 +321,14 @@ function finishMatch() {
 }
 
 // =========================================================================
-// PLAYER ACTIONS (Tap Anywhere / Swipe Anywhere + Ergonomic 2-Pad Bar + Keys)
+// ZERO-LATENCY PLAYER CONTROLS (Instant PointerDown Tap + 22px Swipe + Pads)
 // =========================================================================
 function findHittableEvent(beat, allowedTypes) {
   for (let i = eventIdx; i < events.length; i++) {
     const ev = events[i];
     if (ev.resolved) continue;
     const diff = beat - ev.hitBeat;
-    const earlyWin = ev.type === 'fast' ? 0.55 : 0.72;
+    const earlyWin = ev.type === 'fast' ? 0.56 : 0.74;
     const lateWin = 0.58;
     if (diff < -earlyWin) break;
     if (diff <= lateWin && allowedTypes.includes(ev.type)) {
@@ -353,7 +339,7 @@ function findHittableEvent(beat, allowedTypes) {
 }
 
 function drawAutoCurveArc() {
-  const yBase = stageH * 0.65;
+  const yBase = stageH * 0.66;
   for (let i = 0; i <= 7; i++) {
     const u = i / 7;
     slashPoints.push({
@@ -368,43 +354,49 @@ function drawAutoCurveArc() {
 function handleSmashTap(fromPad = false) {
   if (state === 'ready') {
     startMatch(trackIndex);
-    return;
+    return true;
   }
-  if (state !== 'play') return;
+  if (state !== 'play') return false;
   const beat = audio.getBeat();
   const match = findHittableEvent(beat, ['normal', 'fast', 'lob']);
   if (match) {
     registerHit(match.ev, Math.abs(match.diff) <= 0.30 ? 'perfect' : 'good', beat);
-  } else if (fromPad) {
+    return true;
+  }
+  if (fromPad) {
     arena.playerSwing = 0.65;
     arena.playerSwingType = 'normal';
   }
+  return false;
 }
 
 function handleCurveSwipe(fromPad = false) {
   if (state === 'ready') {
     startMatch(trackIndex);
-    return;
+    return true;
   }
-  if (state !== 'play') return;
+  if (state !== 'play') return false;
   if (fromPad) drawAutoCurveArc();
   const beat = audio.getBeat();
-  // Swiping hits curve spin shots AND can also return normal/lob shots effortlessly!
   const match = findHittableEvent(beat, ['curve', 'normal', 'lob']);
   if (match) {
     registerHit(match.ev, Math.abs(match.diff) <= 0.34 ? 'perfect' : 'good', beat);
-  } else if (fromPad) {
+    return true;
+  }
+  if (fromPad) {
     arena.playerSwing = 0.65;
     arena.playerSwingType = 'curve';
   }
+  return false;
 }
 
-// Input Listeners
 function stageCoords(e) {
   const rect = stageEl.getBoundingClientRect();
   return { x: e.clientX - rect.left, y: e.clientY - rect.top };
 }
 
+// ZERO-LATENCY CANVAS INPUT: Fires Smash immediately on pointerdown when a smash/fast/lob shot is active;
+// otherwise lets a quick 22px swipe return Curve Spins effortlessly!
 webglCanvas.addEventListener('pointerdown', (e) => {
   if (state === 'ready') { startMatch(trackIndex); return; }
   if (state !== 'play') return;
@@ -412,8 +404,17 @@ webglCanvas.addEventListener('pointerdown', (e) => {
   pointerDown = true;
   pointerStartX = pt.x;
   pointerStartY = pt.y;
-  swipeConsumed = false;
+  actionConsumed = false;
   slashPoints.push({ x: pt.x, y: pt.y, life: 1, color: '#ffe47a' });
+
+  // Instant 0ms smash if current hittable shot is NOT a curve spin!
+  const beat = audio.getBeat();
+  const activeEv = eventIdx < events.length ? events[eventIdx] : null;
+  if (!activeEv || activeEv.type !== 'curve') {
+    if (handleSmashTap(false)) {
+      actionConsumed = true;
+    }
+  }
 });
 
 webglCanvas.addEventListener('pointermove', (e) => {
@@ -421,8 +422,8 @@ webglCanvas.addEventListener('pointermove', (e) => {
   const pt = stageCoords(e);
   slashPoints.push({ x: pt.x, y: pt.y, life: 1, color: '#78eaff' });
   if (slashPoints.length > 20) slashPoints.shift();
-  if (!swipeConsumed && Math.hypot(pt.x - pointerStartX, pt.y - pointerStartY) > 30) {
-    swipeConsumed = true;
+  if (!actionConsumed && Math.hypot(pt.x - pointerStartX, pt.y - pointerStartY) > 22) {
+    actionConsumed = true;
     handleCurveSwipe(false);
   }
 });
@@ -430,7 +431,12 @@ webglCanvas.addEventListener('pointermove', (e) => {
 const endCanvasPointer = () => {
   if (!pointerDown) return;
   pointerDown = false;
-  if (!swipeConsumed) handleSmashTap(false);
+  if (!actionConsumed) {
+    if (!handleSmashTap(false)) {
+      arena.playerSwing = 0.55;
+      arena.playerSwingType = 'normal';
+    }
+  }
 };
 webglCanvas.addEventListener('pointerup', endCanvasPointer);
 webglCanvas.addEventListener('pointercancel', endCanvasPointer);
@@ -493,44 +499,43 @@ function addBurstRing(x, y, color) {
   burstRings.push({ x, y, r: 10, alpha: 0.96, color });
 }
 
-function spawn2DSparks(x, y, count = 16, color = '#ffe278') {
+function spawn2DSparks(x, y, count = 18, color = '#ffe278') {
   for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
-    const spd = 120 + Math.random() * 260;
-    fxSparks.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 50, len: 10 + Math.random() * 14, life: 1.0, color });
+    const spd = 130 + Math.random() * 270;
+    fxSparks.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 55, len: 11 + Math.random() * 14, life: 1.0, color });
   }
 }
 
-function spawnFloatingPts(x, y, text, color) {
-  floatingPts.push({ x, y, text, color, life: 1.0 });
+function spawnFloatingJudge(x, y, title, sub, color, scale = 1.0) {
+  floatingJudges.push({ x, y, title, sub, color, scale, life: 1.0, age: 0 });
 }
 
 function drawOnCourtCueGuide(ev, beat, elapsedSec) {
   if (!ev || state !== 'play' || beat < ev.serveBeat) return;
   const beatsUntil = ev.hitBeat - beat;
-  if (beatsUntil < -0.45) return;
+  if (beatsUntil < -0.42) return;
 
-  // Anchor crystal-clear Retina guide directly at your Crimson Paddle's exact incoming strike point!
-  const hitWorld = new THREE.Vector3((ev.side || 0) * 0.74, ev.type === 'lob' ? 0.92 : 0.58, 2.38);
+  // Anchor crisp Retina strike guide directly over the incoming sweet spot above the crimson paddle!
+  const hitWorld = new THREE.Vector3((ev.side || 0) * 0.74, ev.type === 'lob' ? 0.92 : 0.56, 2.38);
   const p = arena.projectToScreen(hitWorld);
   const cx = THREE.MathUtils.clamp(p.nx * stageW, 74, stageW - 74);
-  const cy = THREE.MathUtils.clamp(p.ny * stageH, 220, stageH - 165);
+  const cy = THREE.MathUtils.clamp(p.ny * stageH, 230, stageH - 168);
 
-  const totalDur = Math.max(0.5, ev.hitBeat - ev.serveBeat);
+  const totalDur = Math.max(0.45, ev.hitBeat - ev.serveBeat);
   const approach = THREE.MathUtils.clamp(beatsUntil / totalDur, 0, 1);
-  const inStrike = beatsUntil <= (ev.type === 'fast' ? 0.52 : 0.68);
-  const baseR = ev.type === 'lob' ? 46 : 36;
-  const outerR = baseR + approach * 58;
+  const inStrike = beatsUntil <= (ev.type === 'fast' ? 0.54 : 0.70);
+  const baseR = ev.type === 'lob' ? 46 : 34;
+  const outerR = baseR + approach * 54;
 
   fxCtx.save();
 
-  // Animated Gesture Signifier for Curve Spin vs Meteor Spike vs Smash!
   if (ev.type === 'curve') {
     const dir = ev.side < 0 ? 1 : -1;
-    fxCtx.strokeStyle = inStrike ? '#e0fcff' : 'rgba(114, 236, 255, 0.85)';
-    fxCtx.lineWidth = 3.8;
+    fxCtx.strokeStyle = inStrike ? '#e6fdff' : 'rgba(84, 236, 255, 0.90)';
+    fxCtx.lineWidth = 4.0;
     fxCtx.setLineDash([10, 7]);
-    fxCtx.lineDashOffset = -elapsedSec * 82 * dir;
+    fxCtx.lineDashOffset = -elapsedSec * 86 * dir;
     fxCtx.beginPath();
     fxCtx.moveTo(cx - 72, cy + 8);
     fxCtx.quadraticCurveTo(cx, cy - 26, cx + 72, cy + 8);
@@ -538,12 +543,12 @@ function drawOnCourtCueGuide(ev, beat, elapsedSec) {
     fxCtx.setLineDash([]);
 
     for (let i = 0; i < 3; i++) {
-      const ph = ((elapsedSec * 2.1 + i * 0.33) % 1) * 2 - 1;
+      const ph = ((elapsedSec * 2.2 + i * 0.33) % 1) * 2 - 1;
       const ax = cx + ph * 58 * dir;
       const ay = cy - (1 - ph * ph) * 14;
       const a = Math.sin(((ph + 1) * 0.5) * Math.PI);
-      fxCtx.strokeStyle = `rgba(220, 254, 255, ${a})`;
-      fxCtx.lineWidth = 3.6;
+      fxCtx.strokeStyle = `rgba(226, 254, 255, ${a})`;
+      fxCtx.lineWidth = 3.8;
       fxCtx.beginPath();
       fxCtx.moveTo(ax - 7 * dir, ay - 9);
       fxCtx.lineTo(ax + 6 * dir, ay);
@@ -555,7 +560,7 @@ function drawOnCourtCueGuide(ev, beat, elapsedSec) {
     fxCtx.strokeStyle = inStrike ? '#fff9cf' : '#ffe066';
     fxCtx.lineWidth = 4.4;
     [0, 14].forEach((off) => {
-      const ay = cy - baseR - 26 - bounce + off;
+      const ay = cy - baseR - 24 - bounce + off;
       fxCtx.beginPath();
       fxCtx.moveTo(cx - 14, ay - 8);
       fxCtx.lineTo(cx, ay + 6);
@@ -565,47 +570,47 @@ function drawOnCourtCueGuide(ev, beat, elapsedSec) {
   }
 
   // Crisp Contracting Timing Ring + Inner Target Ring!
-  const ringCol = ev.type === 'curve' ? '#7ceeff' : (ev.type === 'fast' ? '#ff7842' : '#ffe278');
-  fxCtx.strokeStyle = inStrike ? '#ffffff' : 'rgba(255, 250, 232, 0.82)';
-  fxCtx.lineWidth = inStrike ? 4.4 : 2.5;
+  const ringCol = ev.type === 'curve' ? '#58ecff' : (ev.type === 'fast' ? '#ff6e3a' : '#ffe278');
+  fxCtx.strokeStyle = inStrike ? '#ffffff' : 'rgba(255, 252, 240, 0.85)';
+  fxCtx.lineWidth = inStrike ? 4.5 : 2.6;
   fxCtx.beginPath();
   fxCtx.arc(cx, cy, baseR, 0, Math.PI * 2);
   fxCtx.stroke();
 
-  fxCtx.strokeStyle = inStrike ? '#fff9d6' : ringCol;
+  fxCtx.strokeStyle = inStrike ? '#fffad6' : ringCol;
   fxCtx.lineWidth = inStrike ? 5.0 : 3.2;
   fxCtx.beginPath();
   fxCtx.arc(cx, cy, Math.max(baseR, outerR), 0, Math.PI * 2);
   fxCtx.stroke();
 
-  // Floating High-Contrast Action Pill right below the paddle target!
+  // Compact High-Contrast Action Pill directly underneath the paddle strike target!
   let badge = inStrike ? '⚡ TAP NOW!' : '⚡ SMASH';
-  let bg = 'rgba(154, 24, 34, 0.94)';
-  let border = '#ffe078';
+  let bg = 'rgba(182, 28, 38, 0.94)';
+  let border = '#ffe688';
   if (ev.type === 'fast') {
-    badge = inStrike ? '⚡ COUNTER NOW!' : '⚡ FAST BALL!';
-    bg = 'rgba(192, 46, 16, 0.96)';
+    badge = inStrike ? '⚡ COUNTER!' : '⚡ FAST BALL';
+    bg = 'rgba(208, 54, 18, 0.96)';
   } else if (ev.type === 'curve') {
-    badge = inStrike ? '⇄ SWIPE NOW!' : '⇄ SWIPE CURVE';
-    bg = 'rgba(18, 92, 136, 0.96)';
-    border = '#92f0ff';
+    badge = inStrike ? '⇄ SWIPE NOW!' : '⇄ SWIPE SPIN';
+    bg = 'rgba(16, 98, 146, 0.96)';
+    border = '#92f4ff';
   } else if (ev.type === 'lob') {
-    badge = inStrike ? '★ SPIKE NOW! ★' : '★ SKY LOB!';
-    bg = 'rgba(168, 92, 12, 0.96)';
-    border = '#fff2a4';
+    badge = inStrike ? '★ SPIKE NOW! ★' : '★ SKY LOB';
+    bg = 'rgba(176, 98, 12, 0.96)';
+    border = '#fff4a4';
   }
 
-  const py = cy + baseR + 22;
-  fxCtx.font = '900 12.5px "Segoe UI", system-ui, sans-serif';
-  const pw = fxCtx.measureText(badge).width + 22;
+  const py = cy + baseR + 20;
+  fxCtx.font = '900 12px "Segoe UI", system-ui, sans-serif';
+  const pw = fxCtx.measureText(badge).width + 20;
   fxCtx.fillStyle = bg;
   fxCtx.strokeStyle = inStrike ? '#ffffff' : border;
   fxCtx.lineWidth = inStrike ? 2.2 : 1.6;
   fxCtx.beginPath();
-  fxCtx.roundRect(cx - pw * 0.5, py - 12, pw, 24, 999);
+  fxCtx.roundRect(cx - pw * 0.5, py - 11.5, pw, 23, 999);
   fxCtx.fill();
   fxCtx.stroke();
-  fxCtx.fillStyle = '#fffdf4';
+  fxCtx.fillStyle = '#fffef8';
   fxCtx.textAlign = 'center';
   fxCtx.textBaseline = 'middle';
   fxCtx.fillText(badge, cx, py + 0.5);
@@ -619,26 +624,29 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
   if (flashAlpha > 0.005) {
     fxCtx.fillStyle = `rgba(${flashColor}, ${flashAlpha})`;
     fxCtx.fillRect(0, 0, stageW, stageH);
-    flashAlpha = Math.max(0, flashAlpha - dt * 1.5);
+    flashAlpha = Math.max(0, flashAlpha - dt * 1.6);
   }
 
-  // Blazing Projected 3D Ball Comet Trail!
-  if (arena.ballTrail.length >= 2 && !arena.endingMode) {
+  // Blazing Projected 3D Ball Comet Trail (only during live rally, guarding against discontinuous jumps!)
+  if (state === 'play' && arena.ballTrail.length >= 2 && !arena.endingMode) {
     fxCtx.save();
     fxCtx.lineCap = 'round';
     for (let i = 1; i < arena.ballTrail.length; i++) {
-      const p0 = arena.projectToScreen(arena.ballTrail[i - 1].pos);
-      const p1 = arena.projectToScreen(arena.ballTrail[i].pos);
+      const prev = arena.ballTrail[i - 1];
+      const curr = arena.ballTrail[i];
+      if (prev.pos.distanceTo(curr.pos) > 0.95) continue;
+      const p0 = arena.projectToScreen(prev.pos);
+      const p1 = arena.projectToScreen(curr.pos);
       const u = i / arena.ballTrail.length;
-      const mode = arena.ballTrail[i].mode;
+      const mode = curr.mode;
       fxCtx.strokeStyle = mode === 'fast'
-        ? `rgba(255, 112, 54, ${u * 0.82})`
+        ? `rgba(255, 112, 48, ${u * 0.86})`
         : (mode === 'curve'
-            ? `rgba(102, 236, 255, ${u * 0.78})`
+            ? `rgba(82, 238, 255, ${u * 0.84})`
             : (mode === 'lob'
-                ? `rgba(255, 224, 92, ${u * 0.82})`
-                : `rgba(255, 246, 212, ${u * 0.55})`));
-      fxCtx.lineWidth = Math.max(1.5, u * (mode === 'fast' || mode === 'lob' ? 12 : 8));
+                ? `rgba(255, 226, 86, ${u * 0.88})`
+                : `rgba(255, 250, 224, ${u * 0.62})`));
+      fxCtx.lineWidth = Math.max(1.8, u * (mode === 'fast' || mode === 'lob' ? 14 : 9));
       fxCtx.beginPath();
       fxCtx.moveTo(p0.nx * stageW, p0.ny * stageH);
       fxCtx.lineTo(p1.nx * stageW, p1.ny * stageH);
@@ -652,7 +660,7 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
 
   // Player Swipe Arc Trail
   for (let i = slashPoints.length - 1; i >= 0; i--) {
-    slashPoints[i].life -= dt * 4.5;
+    slashPoints[i].life -= dt * 4.8;
     if (slashPoints[i].life <= 0) slashPoints.splice(i, 1);
   }
   if (slashPoints.length >= 2) {
@@ -663,7 +671,7 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
       const p1 = slashPoints[i];
       const a = Math.max(0, Math.min(p0.life, p1.life));
       fxCtx.strokeStyle = p1.color || '#ffe47a';
-      fxCtx.globalAlpha = a * 0.78;
+      fxCtx.globalAlpha = a * 0.80;
       fxCtx.lineWidth = Math.max(2, a * 10);
       fxCtx.beginPath();
       fxCtx.moveTo(p0.x, p0.y);
@@ -676,13 +684,13 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
   // Expanding Rings
   for (let i = burstRings.length - 1; i >= 0; i--) {
     const r = burstRings[i];
-    r.r += dt * 210;
-    r.alpha -= dt * 2.8;
+    r.r += dt * 220;
+    r.alpha -= dt * 2.9;
     if (r.alpha <= 0) { burstRings.splice(i, 1); continue; }
     fxCtx.save();
     fxCtx.globalAlpha = r.alpha;
     fxCtx.strokeStyle = r.color;
-    fxCtx.lineWidth = 3.5;
+    fxCtx.lineWidth = 3.6;
     fxCtx.beginPath();
     fxCtx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
     fxCtx.stroke();
@@ -694,14 +702,14 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
     const s = fxSparks[i];
     s.life -= dt * 3.1;
     if (s.life <= 0) { fxSparks.splice(i, 1); continue; }
-    s.vy += 420 * dt;
+    s.vy += 430 * dt;
     s.x += s.vx * dt;
     s.y += s.vy * dt;
     const spd = Math.hypot(s.vx, s.vy) || 1;
     fxCtx.save();
     fxCtx.globalAlpha = s.life;
     fxCtx.strokeStyle = s.color;
-    fxCtx.lineWidth = 2.6;
+    fxCtx.lineWidth = 2.8;
     fxCtx.lineCap = 'round';
     fxCtx.beginPath();
     fxCtx.moveTo(s.x, s.y);
@@ -710,21 +718,35 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
     fxCtx.restore();
   }
 
-  // Floating Score Popups
-  for (let i = floatingPts.length - 1; i >= 0; i--) {
-    const f = floatingPts[i];
-    f.life -= dt * 1.6;
-    if (f.life <= 0) { floatingPts.splice(i, 1); continue; }
-    f.y -= dt * 48;
+  // On-Impact Spring-Pop Judgments & Score Popups (right where your eyes are!)
+  for (let i = floatingJudges.length - 1; i >= 0; i--) {
+    const f = floatingJudges[i];
+    f.age += dt;
+    f.life -= dt * 1.45;
+    if (f.life <= 0) { floatingJudges.splice(i, 1); continue; }
+    f.y -= dt * 44;
+    const pop = f.age < 0.12 ? 0.65 + (f.age / 0.12) * 0.55 : Math.max(1.0, 1.2 - (f.age - 0.12) * 1.4);
     fxCtx.save();
-    fxCtx.globalAlpha = Math.min(1, f.life * 1.4);
-    fxCtx.font = '900 18px "Segoe UI", system-ui, sans-serif';
+    fxCtx.translate(f.x, f.y);
+    fxCtx.scale(pop * f.scale, pop * f.scale);
+    fxCtx.globalAlpha = Math.min(1, f.life * 1.6);
     fxCtx.textAlign = 'center';
-    fxCtx.strokeStyle = 'rgba(18, 10, 8, 0.90)';
-    fxCtx.lineWidth = 4;
-    fxCtx.strokeText(f.text, f.x, f.y);
+    fxCtx.textBaseline = 'middle';
+
+    fxCtx.font = '900 17px "Segoe UI", system-ui, sans-serif';
+    fxCtx.strokeStyle = 'rgba(14, 24, 30, 0.94)';
+    fxCtx.lineWidth = 5;
+    fxCtx.strokeText(f.title, 0, 0);
     fxCtx.fillStyle = f.color;
-    fxCtx.fillText(f.text, f.x, f.y);
+    fxCtx.fillText(f.title, 0, 0);
+
+    if (f.sub) {
+      fxCtx.font = '900 13px "Segoe UI", system-ui, sans-serif';
+      fxCtx.lineWidth = 4;
+      fxCtx.strokeText(f.sub, 0, 18);
+      fxCtx.fillStyle = '#fffef2';
+      fxCtx.fillText(f.sub, 0, 18);
+    }
     fxCtx.restore();
   }
 }
@@ -753,8 +775,8 @@ function tick(now) {
 
   let beat = 0;
   let activeEv = null;
-  let upcomingFast = false;
-  const comboHeat = THREE.MathUtils.clamp(streak / 10, 0, 1);
+  let upcomingType = 'normal';
+  const comboHeat = THREE.MathUtils.clamp(streak / 9, 0, 1);
 
   if (state === 'play') {
     const track = RALLY_TRACKS[trackIndex];
@@ -765,7 +787,7 @@ function tick(now) {
     const whole = Math.floor(beat);
     if (whole > lastWholeBeat) {
       lastWholeBeat = whole;
-      arena.triggerPulse(whole % 2 === 0 ? 0.9 : 0.48);
+      arena.triggerPulse(whole % 2 === 0 ? 0.95 : 0.52);
     }
 
     if (currentPhase < 2 && beat >= track.phase2Beat) {
@@ -773,7 +795,7 @@ function tick(now) {
       hudSetEl.textContent = 'SET II · FIREBALLS';
       arena.setPhase(2);
       audio.playPhaseHorn();
-      showPhaseToast('SET II · FIREBALL DUEL!');
+      showPhaseToast('SET II · FIREBALL VOLLEY!');
     } else if (currentPhase < 3 && beat >= track.phase3Beat) {
       currentPhase = 3;
       hudSetEl.textContent = 'SET III · MATCH PT';
@@ -782,7 +804,7 @@ function tick(now) {
       showPhaseToast('FINAL SET · MATCH POINT!');
     }
 
-    // Trigger exact beat-synced Rival Serves ("POCK!") and Table Bounces ("TINK!")!
+    // Trigger exact beat-synced Rival Serves ("POCK!") and Table Bounces ("TINK!")
     for (let i = eventIdx; i < events.length; i++) {
       const ev = events[i];
       if (ev.resolved) continue;
@@ -816,15 +838,20 @@ function tick(now) {
     padSmashFill.style.width = '0%';
     padCurveFill.style.width = '0%';
 
-    if (activeEv && beat >= activeEv.serveBeat - 0.6) {
-      upcomingFast = activeEv.type === 'fast';
+    if (activeEv && beat >= activeEv.serveBeat - 0.65) {
+      upcomingType = activeEv.type;
       const beatsUntil = activeEv.hitBeat - beat;
-      const inStrike = beatsUntil <= (activeEv.type === 'fast' ? 0.52 : 0.68);
-      const fillPct = Math.round(THREE.MathUtils.clamp(1 - beatsUntil / Math.max(0.5, activeEv.hitBeat - activeEv.serveBeat), 0, 1) * 100);
+      const inStrike = beatsUntil <= (activeEv.type === 'fast' ? 0.54 : 0.70);
+      const fillPct = Math.round(THREE.MathUtils.clamp(1 - beatsUntil / Math.max(0.45, activeEv.hitBeat - activeEv.serveBeat), 0, 1) * 100);
 
-      cueTextEl.textContent = inStrike ? `${getShotLabel(activeEv)} · NOW!` : getShotLabel(activeEv);
-      cueIconEl.textContent = activeEv.type === 'curve' ? '⇄' : (activeEv.type === 'lob' ? '★' : '⚡');
-      cueBannerEl.className = `show cue-${activeEv.type}${inStrike ? ' cue-hot-banner' : ''}`;
+      // Show sleek top cue pill ONLY for special shots or first shot so the sunlit court & scoreboard stay ultra clean!
+      if (activeEv.type !== 'normal' || eventIdx === 0) {
+        cueTextEl.textContent = inStrike ? `${getShotLabel(activeEv)} · NOW!` : getShotLabel(activeEv);
+        cueIconEl.textContent = activeEv.type === 'curve' ? '⇄' : (activeEv.type === 'lob' ? '★' : '⚡');
+        cueBannerEl.className = `show cue-${activeEv.type}${inStrike ? ' cue-hot-banner' : ''}`;
+      } else {
+        cueBannerEl.className = '';
+      }
 
       const cls = inStrike ? 'cue-hot' : 'cue-ready';
       if (activeEv.type === 'curve') {
@@ -845,10 +872,6 @@ function tick(now) {
     }
   }
 
-  if (judgeTimer > 0) {
-    judgeTimer -= dt;
-    if (judgeTimer <= 0) judgePopEl.className = '';
-  }
   if (toastTimer > 0) {
     toastTimer -= dt;
     if (toastTimer <= 0) phaseToastEl.classList.remove('show');
@@ -865,7 +888,7 @@ function tick(now) {
   }
 
   arena.updateBallForBeat(beat, activeEv, prevReturn);
-  arena.update(visualDt, elapsedSec, state === 'play', comboHeat, upcomingFast);
+  arena.update(visualDt, elapsedSec, state === 'play', comboHeat, upcomingType);
 
   frameCount++;
   if (frameCount % 2 === 0) {
@@ -874,7 +897,7 @@ function tick(now) {
 
   const fever = state === 'play'
     ? THREE.MathUtils.clamp((streak - 3) / 7, 0, 1)
-    : (state === 'reveal' && arena.endingMode === 'victory' ? 0.6 : 0);
+    : (state === 'reveal' && arena.endingMode === 'victory' ? 0.22 : 0);
   postFX.render(arena.scene, arena.camera, fever, adaptiveReduced);
   draw2DFX(dt, activeEv, beat, elapsedSec);
 }
