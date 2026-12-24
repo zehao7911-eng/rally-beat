@@ -30,6 +30,7 @@ const cueTextEl = document.getElementById('cue-text');
 const phaseToastEl = document.getElementById('phase-toast');
 
 const trackPillEls = Array.from(document.querySelectorAll('.track-pill'));
+const trackMedalEls = Array.from(document.querySelectorAll('.tp-medal'));
 const btnStartEl = document.getElementById('btn-start');
 const padSmashEl = document.getElementById('pad-smash');
 const padCurveEl = document.getElementById('pad-curve');
@@ -38,6 +39,7 @@ const padCurveFill = padCurveEl.querySelector('.pad-fill');
 
 const revealRankEl = document.getElementById('reveal-rank');
 const revealHeadingEl = document.getElementById('reveal-heading');
+const revealBestBadgeEl = document.getElementById('reveal-best-badge');
 const revealSubEl = document.getElementById('reveal-sub');
 const statScoreEl = document.getElementById('stat-score');
 const statHitsEl = document.getElementById('stat-hits');
@@ -90,6 +92,55 @@ window.addEventListener('resize', handleResize);
 handleResize();
 
 // =========================================================================
+// PERSISTENT PER-TRACK RANK MEDALS & HIGH SCORES (Safe localStorage)
+// =========================================================================
+const STORAGE_KEY = 'rally_beat_bests_v1';
+const RANK_ORDER = { S: 4, A: 3, B: 2, C: 1 };
+
+function loadBests() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveTrackResult(trackId, newScore, newRank) {
+  const data = loadBests();
+  const prev = data[trackId] || { score: 0, rank: '' };
+  const isNewBest = newScore > (prev.score || 0);
+  const bestScore = Math.max(prev.score || 0, newScore);
+  const bestRank = (RANK_ORDER[newRank] || 0) >= (RANK_ORDER[prev.rank] || 0) ? newRank : prev.rank;
+  data[trackId] = { score: bestScore, rank: bestRank };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore storage quota / privacy mode errors
+  }
+  refreshMedalBadges();
+  return isNewBest;
+}
+
+function refreshMedalBadges() {
+  const data = loadBests();
+  trackMedalEls.forEach((el) => {
+    const idx = Number(el.dataset.medal);
+    const track = RALLY_TRACKS[idx];
+    const rec = track ? data[track.id] : null;
+    if (rec && rec.rank) {
+      el.textContent = rec.rank;
+      el.classList.add('has-rank');
+    } else {
+      el.textContent = '';
+      el.classList.remove('has-rank');
+    }
+  });
+}
+
+refreshMedalBadges();
+
+// =========================================================================
 // RALLY MATCH STATE & ZERO-LATENCY TIMING ENGINE
 // =========================================================================
 let state = 'ready'; // 'ready' | 'play' | 'reveal'
@@ -109,6 +160,8 @@ let streakPopTimer = 0;
 let hitstopTimer = 0;
 let flashAlpha = 0;
 let flashColor = '255, 244, 192';
+let speedlineAlpha = 0;
+let speedlineColor = '255, 232, 130';
 let prevReturn = null;
 
 // Pointer Swipe & 2D Retina FX
@@ -126,9 +179,10 @@ function setBodyState(next) {
   document.body.className = `state-${next}`;
 }
 
-function selectTrack(idx) {
+function selectTrack(idx, playSound = false) {
   trackIndex = ((idx % RALLY_TRACKS.length) + RALLY_TRACKS.length) % RALLY_TRACKS.length;
   audio.selectTrack(trackIndex);
+  if (playSound) audio.playSelectClick();
   trackPillEls.forEach((btn) => {
     btn.classList.toggle('active', Number(btn.dataset.track) === trackIndex);
   });
@@ -145,10 +199,20 @@ function triggerFlash(rgb, alpha) {
   flashAlpha = Math.max(flashAlpha, alpha);
 }
 
+function triggerSpeedlines(rgb, alpha = 0.72) {
+  speedlineColor = rgb;
+  speedlineAlpha = Math.max(speedlineAlpha, alpha);
+}
+
 function updateScoreUI() {
   hudScoreEl.textContent = score.toLocaleString();
   hudRallyPtsEl.textContent = `${hits}-${misses}`;
-  arena.updateScoreboard(hits, misses, currentPhase === 3 ? 'MATCH POINT!' : 'TOKYO CLUB · LIVE');
+  const isFever = streak >= 5;
+  const label = isFever
+    ? '★ FEVER RALLY! ★'
+    : (currentPhase === 3 ? 'MATCH POINT!' : 'TOKYO CLUB · LIVE');
+  arena.updateScoreboard(hits, misses, label, isFever);
+
   const mult = Math.min(4, 1 + Math.floor(streak / 4));
   if (streak >= 2) {
     streakNumEl.textContent = String(streak);
@@ -168,7 +232,7 @@ function getShotLabel(ev) {
 }
 
 function startMatch(idx = trackIndex) {
-  selectTrack(idx);
+  selectTrack(idx, false);
   const track = RALLY_TRACKS[trackIndex];
   events = track.events.map((ev) => ({
     ...ev,
@@ -187,8 +251,10 @@ function startMatch(idx = trackIndex) {
   lastWholeBeat = -1;
   toastTimer = 0;
   hitstopTimer = 0;
+  speedlineAlpha = 0;
   prevReturn = null;
   floatingJudges.length = 0;
+  arena.ballTrail.length = 0;
 
   phaseToastEl.classList.remove('show');
   cueBannerEl.className = '';
@@ -207,7 +273,7 @@ function advanceEventIdx() {
   }
 }
 
-function registerHit(ev, quality, beat) {
+function registerHit(ev, diff, quality, beat, swipeDir = 1) {
   ev.resolved = true;
   const isPerfect = quality === 'perfect';
   hits++;
@@ -219,56 +285,64 @@ function registerHit(ev, quality, beat) {
 
   const mult = Math.min(4, 1 + Math.floor(streak / 4));
   const basePts = ev.type === 'lob' ? 700 : (ev.type === 'fast' ? 450 : (ev.type === 'curve' ? 380 : 300));
-  const gained = Math.round((isPerfect ? basePts : basePts * 0.70) * mult);
+  const gained = Math.round((isPerfect ? basePts : basePts * 0.72) * mult);
   score += gained;
   updateScoreUI();
 
-  // Compute blazing return trajectory back to the Rival Paddle right on the next serveBeat!
+  // ZERO-TELEPORT continuous physical return trajectory starting from exact live 3D ballPos!
   const nextEv = events[eventIdx + 1];
   const endBeat = nextEv ? nextEv.serveBeat : beat + 1.4;
   prevReturn = {
     startBeat: beat,
     endBeat: Math.max(beat + 0.45, endBeat),
-    startX: (ev.side || 0) * 0.74,
+    startX: arena.ballPos.x,
+    startY: Math.max(0.24, arena.ballPos.y),
+    startZ: arena.ballPos.z,
     targetX: nextEv ? (nextEv.side || 0) * 0.42 : 0,
     type: ev.type,
+    swipeDir: swipeDir || (ev.side < 0 ? 1 : -1),
     bouncedRival: false,
   };
 
   const p = arena.projectToScreen(arena.ballPos);
   const fxX = THREE.MathUtils.clamp(p.nx * stageW, 74, stageW - 74);
   const fxY = THREE.MathUtils.clamp(p.ny * stageH, 160, stageH - 165);
+  const timingHint = isPerfect ? `+${gained}` : `${diff < 0 ? 'EARLY' : 'LATE'} · +${gained}`;
 
   if (ev.type === 'lob') {
     hitstopTimer = 0.064;
     triggerFlash('255, 246, 178', 0.24);
+    triggerSpeedlines('255, 234, 118', 0.92);
     addBurstRing(fxX, fxY, '#fff29c');
-    spawn2DSparks(fxX, fxY, 26, '#ffe880');
+    spawn2DSparks(fxX, fxY, 28, '#ffe880');
     spawnFloatingJudge(fxX, fxY - 18, '★ METEOR SPIKE! ★', `+${gained}`, '#fff294', 1.25);
   } else if (ev.type === 'fast') {
     hitstopTimer = isPerfect ? 0.044 : 0.02;
     triggerFlash('255, 176, 98', 0.16);
+    triggerSpeedlines('255, 152, 72', isPerfect ? 0.78 : 0.48);
     addBurstRing(fxX, fxY, '#ff9852');
     spawn2DSparks(fxX, fxY, 20, '#ffae54');
-    spawnFloatingJudge(fxX, fxY - 16, isPerfect ? '⚡ COUNTER!' : 'GOOD COUNTER', `+${gained}`, '#ffd07a', 1.12);
+    spawnFloatingJudge(fxX, fxY - 16, isPerfect ? '⚡ COUNTER!' : 'GOOD COUNTER', timingHint, '#ffd07a', 1.12);
   } else if (ev.type === 'curve') {
     hitstopTimer = isPerfect ? 0.036 : 0.016;
     triggerFlash('126, 236, 255', 0.14);
+    triggerSpeedlines('108, 242, 255', isPerfect ? 0.72 : 0.44);
     addBurstRing(fxX, fxY, '#7ceeff');
     spawn2DSparks(fxX, fxY, 18, '#8cf2ff');
-    spawnFloatingJudge(fxX, fxY - 16, isPerfect ? '⇄ TOP-SPIN!' : 'CLEAN SPIN', `+${gained}`, '#9ef6ff', 1.1);
+    spawnFloatingJudge(fxX, fxY - 16, isPerfect ? '⇄ TOP-SPIN!' : 'CLEAN SPIN', timingHint, '#9ef6ff', 1.1);
   } else {
     if (isPerfect) {
       hitstopTimer = 0.032;
       triggerFlash('255, 244, 202', 0.12);
+      triggerSpeedlines('255, 234, 146', 0.50);
     }
     addBurstRing(fxX, fxY, '#ffe47a');
     spawn2DSparks(fxX, fxY, isPerfect ? 16 : 9, '#ffe278');
-    spawnFloatingJudge(fxX, fxY - 14, isPerfect ? 'PERFECT!' : 'GOOD!', `+${gained}`, isPerfect ? '#ffec8a' : '#b2f7a8', isPerfect ? 1.08 : 0.96);
+    spawnFloatingJudge(fxX, fxY - 14, isPerfect ? 'PERFECT!' : 'GOOD!', timingHint, isPerfect ? '#ffec8a' : '#b2f7a8', isPerfect ? 1.08 : 0.96);
   }
 
   audio.playPlayerSmash(ev.type, isPerfect, streak);
-  arena.triggerPlayerSmash(ev, isPerfect);
+  arena.triggerPlayerSmash(ev, isPerfect, swipeDir);
   advanceEventIdx();
 }
 
@@ -306,9 +380,12 @@ function finishMatch() {
   else if (victory) rank = 'B';
 
   const track = RALLY_TRACKS[trackIndex];
+  const isNewBest = victory ? saveTrackResult(track.id, score, rank) : false;
+
   revealRankEl.textContent = rank;
   revealRankEl.className = victory ? '' : 'defeat';
   revealHeadingEl.textContent = victory ? (rank === 'S' ? 'CHAMPION SMASH!' : 'MATCH WON!') : 'OUTPLAYED!';
+  revealBestBadgeEl.classList.toggle('hidden', !isNewBest);
   revealSubEl.textContent = `${track.name} · ${track.bpm} BPM`;
   statScoreEl.textContent = score.toLocaleString();
   statHitsEl.textContent = `${hits}/${total}`;
@@ -321,7 +398,7 @@ function finishMatch() {
 }
 
 // =========================================================================
-// ZERO-LATENCY PLAYER CONTROLS (Instant PointerDown Tap + 22px Swipe + Pads)
+// ZERO-LATENCY DIRECTIONAL PLAYER CONTROLS
 // =========================================================================
 function findHittableEvent(beat, allowedTypes) {
   for (let i = eventIdx; i < events.length; i++) {
@@ -338,13 +415,13 @@ function findHittableEvent(beat, allowedTypes) {
   return null;
 }
 
-function drawAutoCurveArc() {
+function drawAutoCurveArc(dir = 1) {
   const yBase = stageH * 0.66;
   for (let i = 0; i <= 7; i++) {
-    const u = i / 7;
+    const u = dir > 0 ? i / 7 : 1 - i / 7;
     slashPoints.push({
-      x: stageW * (0.20 + u * 0.60),
-      y: yBase - Math.sin(u * Math.PI) * 34,
+      x: stageW * (0.18 + u * 0.64),
+      y: yBase - Math.sin((i / 7) * Math.PI) * 36,
       life: 1.0,
       color: '#78eaff',
     });
@@ -360,32 +437,36 @@ function handleSmashTap(fromPad = false) {
   const beat = audio.getBeat();
   const match = findHittableEvent(beat, ['normal', 'fast', 'lob']);
   if (match) {
-    registerHit(match.ev, Math.abs(match.diff) <= 0.30 ? 'perfect' : 'good', beat);
+    const dir = (match.ev.side || 0) < 0 ? -1 : 1;
+    registerHit(match.ev, match.diff, Math.abs(match.diff) <= 0.30 ? 'perfect' : 'good', beat, dir);
     return true;
   }
   if (fromPad) {
     arena.playerSwing = 0.65;
     arena.playerSwingType = 'normal';
+    arena.playerSwingDir = 1;
   }
   return false;
 }
 
-function handleCurveSwipe(fromPad = false) {
+function handleCurveSwipe(fromPad = false, swipeDir = 1) {
   if (state === 'ready') {
     startMatch(trackIndex);
     return true;
   }
   if (state !== 'play') return false;
-  if (fromPad) drawAutoCurveArc();
+  if (fromPad) drawAutoCurveArc(swipeDir);
   const beat = audio.getBeat();
   const match = findHittableEvent(beat, ['curve', 'normal', 'lob']);
   if (match) {
-    registerHit(match.ev, Math.abs(match.diff) <= 0.34 ? 'perfect' : 'good', beat);
+    const dir = fromPad ? (match.ev.side < 0 ? 1 : -1) : swipeDir;
+    registerHit(match.ev, match.diff, Math.abs(match.diff) <= 0.34 ? 'perfect' : 'good', beat, dir);
     return true;
   }
   if (fromPad) {
     arena.playerSwing = 0.65;
     arena.playerSwingType = 'curve';
+    arena.playerSwingDir = swipeDir;
   }
   return false;
 }
@@ -395,8 +476,6 @@ function stageCoords(e) {
   return { x: e.clientX - rect.left, y: e.clientY - rect.top };
 }
 
-// ZERO-LATENCY CANVAS INPUT: Fires Smash immediately on pointerdown when a smash/fast/lob shot is active;
-// otherwise lets a quick 22px swipe return Curve Spins effortlessly!
 webglCanvas.addEventListener('pointerdown', (e) => {
   if (state === 'ready') { startMatch(trackIndex); return; }
   if (state !== 'play') return;
@@ -407,8 +486,6 @@ webglCanvas.addEventListener('pointerdown', (e) => {
   actionConsumed = false;
   slashPoints.push({ x: pt.x, y: pt.y, life: 1, color: '#ffe47a' });
 
-  // Instant 0ms smash if current hittable shot is NOT a curve spin!
-  const beat = audio.getBeat();
   const activeEv = eventIdx < events.length ? events[eventIdx] : null;
   if (!activeEv || activeEv.type !== 'curve') {
     if (handleSmashTap(false)) {
@@ -422,9 +499,11 @@ webglCanvas.addEventListener('pointermove', (e) => {
   const pt = stageCoords(e);
   slashPoints.push({ x: pt.x, y: pt.y, life: 1, color: '#78eaff' });
   if (slashPoints.length > 20) slashPoints.shift();
-  if (!actionConsumed && Math.hypot(pt.x - pointerStartX, pt.y - pointerStartY) > 22) {
+  const dx = pt.x - pointerStartX;
+  const dy = pt.y - pointerStartY;
+  if (!actionConsumed && Math.hypot(dx, dy) > 22) {
     actionConsumed = true;
-    handleCurveSwipe(false);
+    handleCurveSwipe(false, dx >= 0 ? 1 : -1);
   }
 });
 
@@ -452,7 +531,7 @@ padSmashEl.addEventListener('pointerleave', () => padSmashEl.classList.remove('p
 padCurveEl.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   padCurveEl.classList.add('pressed');
-  handleCurveSwipe(true);
+  handleCurveSwipe(true, 1);
 });
 padCurveEl.addEventListener('pointerup', () => padCurveEl.classList.remove('pressed'));
 padCurveEl.addEventListener('pointerleave', () => padCurveEl.classList.remove('pressed'));
@@ -460,7 +539,7 @@ padCurveEl.addEventListener('pointerleave', () => padCurveEl.classList.remove('p
 trackPillEls.forEach((btn) => {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    selectTrack(Number(btn.dataset.track));
+    selectTrack(Number(btn.dataset.track), true);
   });
 });
 
@@ -484,7 +563,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'KeyK') {
     e.preventDefault();
     padCurveEl.classList.add('pressed');
-    handleCurveSwipe(true);
+    handleCurveSwipe(true, e.code === 'ArrowLeft' ? -1 : 1);
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -493,7 +572,7 @@ window.addEventListener('keyup', (e) => {
 });
 
 // =========================================================================
-// 2D RETINA BALL COMET TRAIL, ON-TARGET GESTURE GUIDES & IMPACT FX!
+// 2D RETINA TAPERED BALL RIBBON, SPEEDLINES, COUNT-IN & IMPACT FX
 // =========================================================================
 function addBurstRing(x, y, color) {
   burstRings.push({ x, y, r: 10, alpha: 0.96, color });
@@ -516,7 +595,6 @@ function drawOnCourtCueGuide(ev, beat, elapsedSec) {
   const beatsUntil = ev.hitBeat - beat;
   if (beatsUntil < -0.42) return;
 
-  // Anchor crisp Retina strike guide directly over the incoming sweet spot above the crimson paddle!
   const hitWorld = new THREE.Vector3((ev.side || 0) * 0.74, ev.type === 'lob' ? 0.92 : 0.56, 2.38);
   const p = arena.projectToScreen(hitWorld);
   const cx = THREE.MathUtils.clamp(p.nx * stageW, 74, stageW - 74);
@@ -569,7 +647,6 @@ function drawOnCourtCueGuide(ev, beat, elapsedSec) {
     });
   }
 
-  // Crisp Contracting Timing Ring + Inner Target Ring!
   const ringCol = ev.type === 'curve' ? '#58ecff' : (ev.type === 'fast' ? '#ff6e3a' : '#ffe278');
   fxCtx.strokeStyle = inStrike ? '#ffffff' : 'rgba(255, 252, 240, 0.85)';
   fxCtx.lineWidth = inStrike ? 4.5 : 2.6;
@@ -583,7 +660,6 @@ function drawOnCourtCueGuide(ev, beat, elapsedSec) {
   fxCtx.arc(cx, cy, Math.max(baseR, outerR), 0, Math.PI * 2);
   fxCtx.stroke();
 
-  // Compact High-Contrast Action Pill directly underneath the paddle strike target!
   let badge = inStrike ? '⚡ TAP NOW!' : '⚡ SMASH';
   let bg = 'rgba(182, 28, 38, 0.94)';
   let border = '#ffe688';
@@ -621,13 +697,52 @@ function drawOnCourtCueGuide(ev, beat, elapsedSec) {
 function draw2DFX(dt, activeEv, beat, elapsedSec) {
   fxCtx.clearRect(0, 0, stageW, stageH);
 
+  // Subtle Radial Anime/Arcade Impact Speedlines around portrait edges on big hits!
+  if (speedlineAlpha > 0.01) {
+    fxCtx.save();
+    const cx = stageW * 0.5;
+    const cy = stageH * 0.54;
+    const rOuter = Math.hypot(stageW, stageH) * 0.62;
+    const rInner = Math.min(stageW, stageH) * 0.42;
+    fxCtx.strokeStyle = `rgba(${speedlineColor}, ${speedlineAlpha * 0.48})`;
+    fxCtx.lineCap = 'round';
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + 0.12;
+      fxCtx.lineWidth = 2.2 + (i % 3) * 1.4;
+      fxCtx.beginPath();
+      fxCtx.moveTo(cx + Math.cos(a) * rInner, cy + Math.sin(a) * rInner);
+      fxCtx.lineTo(cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter);
+      fxCtx.stroke();
+    }
+    fxCtx.restore();
+    speedlineAlpha = Math.max(0, speedlineAlpha - dt * 3.8);
+  }
+
   if (flashAlpha > 0.005) {
     fxCtx.fillStyle = `rgba(${flashColor}, ${flashAlpha})`;
     fxCtx.fillRect(0, 0, stageW, stageH);
     flashAlpha = Math.max(0, flashAlpha - dt * 1.6);
   }
 
-  // Blazing Projected 3D Ball Comet Trail (only during live rally, guarding against discontinuous jumps!)
+  // Crisp 2-Beat Musical Count-In ("READY!" -> "GO!") right before Beat 2 First Serve!
+  if (state === 'play' && beat < 1.95) {
+    const label = beat < 1.0 ? 'READY...' : 'GET SET!';
+    const pulse = 1 + (1 - (beat % 1)) * 0.16;
+    fxCtx.save();
+    fxCtx.translate(stageW * 0.5, stageH * 0.44);
+    fxCtx.scale(pulse, pulse);
+    fxCtx.font = '900 28px Georgia, serif';
+    fxCtx.textAlign = 'center';
+    fxCtx.textBaseline = 'middle';
+    fxCtx.strokeStyle = 'rgba(16, 32, 40, 0.92)';
+    fxCtx.lineWidth = 6;
+    fxCtx.strokeText(label, 0, 0);
+    fxCtx.fillStyle = '#ffec8e';
+    fxCtx.fillText(label, 0, 0);
+    fxCtx.restore();
+  }
+
+  // Blazing Tapered Glowing Ball Ribbon Trail (outer colored aura + crisp bright core!)
   if (state === 'play' && arena.ballTrail.length >= 2 && !arena.endingMode) {
     fxCtx.save();
     fxCtx.lineCap = 'round';
@@ -639,26 +754,38 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
       const p1 = arena.projectToScreen(curr.pos);
       const u = i / arena.ballTrail.length;
       const mode = curr.mode;
+      const x0 = p0.nx * stageW;
+      const y0 = p0.ny * stageH;
+      const x1 = p1.nx * stageW;
+      const y1 = p1.ny * stageH;
+
+      // Outer energy ribbon
       fxCtx.strokeStyle = mode === 'fast'
-        ? `rgba(255, 112, 48, ${u * 0.86})`
+        ? `rgba(255, 102, 40, ${u * 0.85})`
         : (mode === 'curve'
-            ? `rgba(82, 238, 255, ${u * 0.84})`
+            ? `rgba(62, 238, 255, ${u * 0.86})`
             : (mode === 'lob'
-                ? `rgba(255, 226, 86, ${u * 0.88})`
-                : `rgba(255, 250, 224, ${u * 0.62})`));
-      fxCtx.lineWidth = Math.max(1.8, u * (mode === 'fast' || mode === 'lob' ? 14 : 9));
+                ? `rgba(255, 224, 78, ${u * 0.90})`
+                : `rgba(255, 246, 206, ${u * 0.60})`));
+      fxCtx.lineWidth = Math.max(2.0, u * (mode === 'fast' || mode === 'lob' ? 16 : 11));
       fxCtx.beginPath();
-      fxCtx.moveTo(p0.nx * stageW, p0.ny * stageH);
-      fxCtx.lineTo(p1.nx * stageW, p1.ny * stageH);
+      fxCtx.moveTo(x0, y0);
+      fxCtx.lineTo(x1, y1);
+      fxCtx.stroke();
+
+      // Inner incandescent white-hot core
+      fxCtx.strokeStyle = `rgba(255, 255, 248, ${u * 0.62})`;
+      fxCtx.lineWidth = Math.max(1.0, u * 4.5);
+      fxCtx.beginPath();
+      fxCtx.moveTo(x0, y0);
+      fxCtx.lineTo(x1, y1);
       fxCtx.stroke();
     }
     fxCtx.restore();
   }
 
-  // On-Court Retina Strike Guide
   drawOnCourtCueGuide(activeEv, beat, elapsedSec);
 
-  // Player Swipe Arc Trail
   for (let i = slashPoints.length - 1; i >= 0; i--) {
     slashPoints[i].life -= dt * 4.8;
     if (slashPoints[i].life <= 0) slashPoints.splice(i, 1);
@@ -671,8 +798,8 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
       const p1 = slashPoints[i];
       const a = Math.max(0, Math.min(p0.life, p1.life));
       fxCtx.strokeStyle = p1.color || '#ffe47a';
-      fxCtx.globalAlpha = a * 0.80;
-      fxCtx.lineWidth = Math.max(2, a * 10);
+      fxCtx.globalAlpha = a * 0.82;
+      fxCtx.lineWidth = Math.max(2, a * 11);
       fxCtx.beginPath();
       fxCtx.moveTo(p0.x, p0.y);
       fxCtx.lineTo(p1.x, p1.y);
@@ -681,23 +808,21 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
     fxCtx.restore();
   }
 
-  // Expanding Rings
   for (let i = burstRings.length - 1; i >= 0; i--) {
     const r = burstRings[i];
-    r.r += dt * 220;
+    r.r += dt * 225;
     r.alpha -= dt * 2.9;
     if (r.alpha <= 0) { burstRings.splice(i, 1); continue; }
     fxCtx.save();
     fxCtx.globalAlpha = r.alpha;
     fxCtx.strokeStyle = r.color;
-    fxCtx.lineWidth = 3.6;
+    fxCtx.lineWidth = 3.8;
     fxCtx.beginPath();
     fxCtx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
     fxCtx.stroke();
     fxCtx.restore();
   }
 
-  // Velocity Sparks
   for (let i = fxSparks.length - 1; i >= 0; i--) {
     const s = fxSparks[i];
     s.life -= dt * 3.1;
@@ -718,7 +843,6 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
     fxCtx.restore();
   }
 
-  // On-Impact Spring-Pop Judgments & Score Popups (right where your eyes are!)
   for (let i = floatingJudges.length - 1; i >= 0; i--) {
     const f = floatingJudges[i];
     f.age += dt;
@@ -741,7 +865,7 @@ function draw2DFX(dt, activeEv, beat, elapsedSec) {
     fxCtx.fillText(f.title, 0, 0);
 
     if (f.sub) {
-      fxCtx.font = '900 13px "Segoe UI", system-ui, sans-serif';
+      fxCtx.font = '900 12.5px "Segoe UI", system-ui, sans-serif';
       fxCtx.lineWidth = 4;
       fxCtx.strokeText(f.sub, 0, 18);
       fxCtx.fillStyle = '#fffef2';
@@ -804,7 +928,6 @@ function tick(now) {
       showPhaseToast('FINAL SET · MATCH POINT!');
     }
 
-    // Trigger exact beat-synced Rival Serves ("POCK!") and Table Bounces ("TINK!")
     for (let i = eventIdx; i < events.length; i++) {
       const ev = events[i];
       if (ev.resolved) continue;
@@ -821,7 +944,6 @@ function tick(now) {
       if (ev.serveBeat - beat > 2.5) break;
     }
 
-    // Expire missed shots cleanly
     while (eventIdx < events.length) {
       const ev = events[eventIdx];
       if (ev.resolved) { eventIdx++; continue; }
@@ -844,7 +966,6 @@ function tick(now) {
       const inStrike = beatsUntil <= (activeEv.type === 'fast' ? 0.54 : 0.70);
       const fillPct = Math.round(THREE.MathUtils.clamp(1 - beatsUntil / Math.max(0.45, activeEv.hitBeat - activeEv.serveBeat), 0, 1) * 100);
 
-      // Show sleek top cue pill ONLY for special shots or first shot so the sunlit court & scoreboard stay ultra clean!
       if (activeEv.type !== 'normal' || eventIdx === 0) {
         cueTextEl.textContent = inStrike ? `${getShotLabel(activeEv)} · NOW!` : getShotLabel(activeEv);
         cueIconEl.textContent = activeEv.type === 'curve' ? '⇄' : (activeEv.type === 'lob' ? '★' : '⚡');
